@@ -195,3 +195,55 @@ Feature: Review a task against its policies
     And no pull request is open
     When I run "shampoo next"
     Then the next action is "continue"
+
+  @skip
+  Scenario: A review whose findings do not drop stops to repair the harness
+    Given a policy "functions" for review
+    And settings allowing 0 reviews whose findings do not drop
+    And "shampoo guard task" has passed
+    And the review found 1 finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a finding on policy "functions"
+    Then the exit code is 3
+    And the next action is "repair-harness"
+    And the next action has "branch" "task-a"
+    And the next action has the policies "functions"
+
+  @skip
+  Scenario: A review beyond the repair budget stops to hand the task to a human
+    Given a policy "functions" for review
+    And settings allowing 0 reviews whose findings do not drop
+    And settings allowing 0 failed attempt in harness repair
+    And "shampoo guard task" has passed
+    And the review found 1 finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a finding on policy "functions"
+    Then the exit code is 4
+    And the next action is "hand-to-human"
+    And the next action has "branch" "task-a"
+
+  @skip
+  Scenario: A review with findings beyond the reviews of a task stops to repair the harness
+    Given a policy "functions" for review
+    And settings allowing 1 reviews of a task
+    And "shampoo guard task" has passed
+    And the review found 2 findings on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a finding on policy "functions"
+    Then the exit code is 3
+    And the next action is "repair-harness"
+
+  @skip
+  Scenario: A review whose findings drop prints nothing
+    Given a policy "functions" for review
+    And settings allowing 0 reviews whose findings do not drop
+    And "shampoo guard task" has passed
+    And the review found 2 findings on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a finding on policy "functions"
+    Then the exit code is 0
+    And stdout is empty
