@@ -1,4 +1,6 @@
 import json
+import secrets
+import string
 import subprocess
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -20,14 +22,14 @@ def must_finding(last_change: dict, policy_id: str, evidence: str) -> dict:
         "policy": policy_id,
         "at": [{"file": last_change["file"], "line": last_change["line"]}],
         "evidence": evidence,
-        "fix": "change it",
+        "fix": secrets.token_hex(8),
     }
 
 
 def other_finding(severity: str, text: str) -> dict:
     return {
-        "task": {"severity": "task", "title": text, "cases": ["a case"]},
-        "imo": {"severity": "imo", "alternative": text, "tradeoff": "a tradeoff"},
+        "task": {"severity": "task", "title": text, "cases": [secrets.token_hex(8)]},
+        "imo": {"severity": "imo", "alternative": text, "tradeoff": secrets.token_hex(8)},
         "nit": {"severity": "nit", "fix": text},
     }[severity]
 
@@ -118,13 +120,13 @@ def run_review(workspace, shampoo_binary, fake_bin, run_result, findings: list) 
 
 @when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)"'))
 def when_reviewing(workspace, shampoo_binary, fake_bin, run_result, last_change, policy_id):
-    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_finding(last_change, policy_id, "found")])
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_finding(last_change, policy_id, secrets.token_hex(8))])
 
 
 def finding_of(severity: str, last_change: dict) -> dict:
     if severity == "must":
-        return must_finding(last_change, "functions", "found")
-    return other_finding(severity, "found")
+        return must_finding(last_change, "functions", secrets.token_hex(8))
+    return other_finding(severity, secrets.token_hex(8))
 
 
 @when(parsers.re(r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding without "(?P<field>[^"]+)"'))
@@ -136,13 +138,13 @@ def when_reviewing_without(workspace, shampoo_binary, fake_bin, run_result, last
 
 @when(parsers.re(r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding with "(?P<field>[^"]+)"'))
 def when_reviewing_with(workspace, shampoo_binary, fake_bin, run_result, last_change, severity, field):
-    finding = {**finding_of(severity, last_change), field: "more prose"}
+    finding = {**finding_of(severity, last_change), field: secrets.token_hex(8)}
     run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
 
 
 @when(parsers.re(r'I run "shampoo review" with a finding of severity "(?P<severity>[^"]+)"'))
 def when_reviewing_severity(workspace, shampoo_binary, fake_bin, run_result, severity):
-    run_review(workspace, shampoo_binary, fake_bin, run_result, [{"severity": severity, "fix": "found"}])
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [{"severity": severity, "fix": secrets.token_hex(8)}])
 
 
 @when(parsers.re(
@@ -150,11 +152,86 @@ def when_reviewing_severity(workspace, shampoo_binary, fake_bin, run_result, sev
     r'and an imo finding without "(?P<imo_field>[^"]+)"'
 ))
 def when_reviewing_two_violations(workspace, shampoo_binary, fake_bin, run_result, nit_field, imo_field):
-    nit = other_finding("nit", "found")
-    imo = other_finding("imo", "found")
+    nit = other_finding("nit", secrets.token_hex(8))
+    imo = other_finding("imo", secrets.token_hex(8))
     del nit[nit_field]
     del imo[imo_field]
     run_review(workspace, shampoo_binary, fake_bin, run_result, [nit, imo])
+
+
+@given(parsers.parse("settings limiting the text of a finding to {count:d} characters"))
+def given_text_limit(workspace, settings_sections, count):
+    settings_sections.setdefault("state-machine.review.findings", {})["max-comment-length"] = count
+    write_settings(workspace, settings_sections)
+
+
+@given("settings not rejecting late must findings")
+def given_late_must_allowed(workspace, settings_sections):
+    settings_sections.setdefault("state-machine.review.findings", {})["no-late-must"] = False
+    write_settings(workspace, settings_sections)
+
+
+@given(parsers.parse('settings using the severities "{severities}"'))
+def given_severities(workspace, settings_sections, severities):
+    settings_sections.setdefault("state-machine.review", {})["severities"] = severities.split(", ")
+    write_settings(workspace, settings_sections)
+
+
+@given(parsers.parse('a removed line {line:d} of "{path}"'))
+def given_removed_line(workspace, line, path):
+    file = workspace / path
+    lines = file.read_text().splitlines(keepends=True)
+    del lines[line - 1]
+    file.write_text("".join(lines))
+
+
+def text_of_length(count: int) -> str:
+    return "".join(secrets.choice(string.ascii_letters) for _ in range(count))
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding '
+    r'whose "(?P<field>[^"]+)" has (?P<count>\d+) characters'
+))
+def when_reviewing_text_of_length(workspace, shampoo_binary, fake_bin, run_result, last_change, severity, field, count):
+    text = text_of_length(int(count))
+    finding = {**finding_of(severity, last_change), field: [text] if field == "cases" else text}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with an? (?P<severity>task|imo|nit) finding'))
+def when_reviewing_other(workspace, shampoo_binary, fake_bin, run_result, severity):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [other_finding(severity, secrets.token_hex(8))])
+
+
+def must_at(policy_id: str, location: dict) -> dict:
+    return {"severity": "must", "policy": policy_id, "at": [location], "evidence": secrets.token_hex(8), "fix": secrets.token_hex(8)}
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_line(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, {"file": path, "line": int(line)})])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at lines (?P<first>\d+) and (?P<second>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_lines(workspace, shampoo_binary, fake_bin, run_result, policy_id, first, second, path):
+    finding = must_at(policy_id, {"file": path, "line": int(first)})
+    finding["at"].append({"file": path, "line": int(second)})
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at the removed line (?P<line>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_removed_line(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    location = {"file": path, "line": int(line), "side": "old"}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, location)])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at the (?P<which>first|latest) commit'))
+def when_reviewing_at_commit(workspace, shampoo_binary, fake_bin, run_result, policy_id, which):
+    git = ["git", "-C", str(workspace)]
+    commits = subprocess.run([*git, "rev-list", "--reverse", "HEAD"], check=True, capture_output=True, text=True).stdout.split()
+    commit = commits[0] if which == "first" else commits[-1]
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, {"commit": commit})])
 
 
 @then(parsers.parse('the next action has the policies "{policy_ids}"'))
