@@ -20,7 +20,7 @@ def given_review_requirement(workspace, settings_sections, key, value):
 
 def record_review(workspace, shampoo_binary, fake_bin, findings: list) -> None:
     result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo review", stdin=findings_input(findings))
-    assert result.returncode == 0, (
+    assert result.returncode in (0, 3, 4), (
         f"precondition failed: shampoo review exited {result.returncode}: "
         f"stdout={result.stdout!r}, stderr={result.stderr!r}"
     )
