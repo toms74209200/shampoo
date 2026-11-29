@@ -197,6 +197,7 @@ Feature: Review a task against its policies
     Then the next action is "continue"
 
   @skip
+  @sha:3447477ac9c1
   Scenario: A review whose findings do not drop stops to repair the harness
     Given a policy "functions" for review
     And settings allowing 0 reviews whose findings do not drop
@@ -211,6 +212,7 @@ Feature: Review a task against its policies
     And the next action has the policies "functions"
 
   @skip
+  @sha:018568792a97
   Scenario: A review beyond the repair budget stops to hand the task to a human
     Given a policy "functions" for review
     And settings allowing 0 reviews whose findings do not drop
@@ -225,6 +227,7 @@ Feature: Review a task against its policies
     And the next action has "branch" "task-a"
 
   @skip
+  @sha:732d515c761f
   Scenario: A review with findings beyond the reviews of a task stops to repair the harness
     Given a policy "functions" for review
     And settings allowing 1 reviews of a task
@@ -237,6 +240,7 @@ Feature: Review a task against its policies
     And the next action is "repair-harness"
 
   @skip
+  @sha:07fa14d3849c
   Scenario: A review whose findings drop prints nothing
     Given a policy "functions" for review
     And settings allowing 0 reviews whose findings do not drop
