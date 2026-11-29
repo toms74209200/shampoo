@@ -418,6 +418,7 @@ Feature: Review a task against its policies
     And stdout is empty
 
   @skip
+  @sha:5759c9ff9589
   Scenario Outline: A text of a finding longer than the limit is rejected
     Given a policy "functions" for review
     And settings limiting the text of a finding to 10 characters
@@ -438,6 +439,7 @@ Feature: Review a task against its policies
       | nit      | fix         |
 
   @skip
+  @sha:573e7b5633aa
   Scenario Outline: A text of a finding within the limit is recorded
     Given a policy "functions" for review
     And settings limiting the text of a finding to 10 characters
@@ -451,6 +453,7 @@ Feature: Review a task against its policies
       | task     | cases |
 
   @skip
+  @sha:3a4403bb0967
   Scenario Outline: A text of a finding is limited to 500 characters by default
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -463,6 +466,7 @@ Feature: Review a task against its policies
       | 501   | 2    |
 
   @skip
+  @sha:8901b290a540
   Scenario: A limit of no characters on the text of a finding is a workflow failure
     Given a policy "functions" for review
     And settings limiting the text of a finding to 0 characters
@@ -470,6 +474,7 @@ Feature: Review a task against its policies
     Then the exit code is 2
 
   @skip
+  @sha:0e612859b16c
   Scenario: A must finding at a line the change does not add is rejected
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -479,6 +484,7 @@ Feature: Review a task against its policies
     And the review is not recorded
 
   @skip
+  @sha:d77433cc11e8
   Scenario: A must finding past the lines the change adds is rejected
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -487,6 +493,7 @@ Feature: Review a task against its policies
     And stderr contains "main.go"
 
   @skip
+  @sha:75f1d981d102
   Scenario: A must finding at a line the change removes is recorded
     Given a policy "functions" for review
     And a removed line 1 of "README.md"
@@ -495,6 +502,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:c876eb9c5b68
   Scenario: A must finding at a commit outside the change is rejected
     Given a policy "functions" for review
     And the changes are committed
@@ -504,6 +512,7 @@ Feature: Review a task against its policies
     And stderr contains "commit"
 
   @skip
+  @sha:d3bc67c0fdd4
   Scenario: A must finding at a commit of the change is recorded
     Given a policy "functions" for review
     And the changes are committed
@@ -512,6 +521,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:9e29667b4192
   Scenario: A must finding at a line the changes since the previous review did not touch is rejected as late
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -524,6 +534,7 @@ Feature: Review a task against its policies
     And the review is not recorded
 
   @skip
+  @sha:bf89f9550f29
   Scenario: A must finding at a line changed since the previous review is recorded
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -534,6 +545,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:43f10788b56d
   Scenario: A must finding at a late line and a line changed since the previous review is recorded
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -544,6 +556,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:0ed9c863c63b
   Scenario: A must finding at a removed line the changes since the previous review did not touch is rejected as late
     Given a policy "functions" for review
     And a removed line 1 of "README.md"
@@ -556,6 +569,7 @@ Feature: Review a task against its policies
     And stderr contains "late"
 
   @skip
+  @sha:d5efe07456fa
   Scenario: A must finding at a commit is not rejected as late
     Given a policy "functions" for review
     And the changes are committed
@@ -567,6 +581,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:2e6dabf4f9ec
   Scenario: Without rejecting late must findings, a late must finding is recorded
     Given a policy "functions" for review
     And settings not rejecting late must findings
@@ -578,6 +593,7 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  @sha:3865826612b5
   Scenario: The review is told only the severities in use
     Given a policy "functions" for review
     And settings using the severities "must, nit"
@@ -588,6 +604,7 @@ Feature: Review a task against its policies
     And the next action has the severities "must, nit"
 
   @skip
+  @sha:1cbe75f9cb8f
   Scenario: A finding of a severity not in use is rejected
     Given a policy "functions" for review
     And settings using the severities "must, nit"
@@ -598,6 +615,7 @@ Feature: Review a task against its policies
     And the review is not recorded
 
   @skip
+  @sha:8bb75415d9ad
   Scenario: Severities in use without must are a workflow failure
     Given a policy "functions" for review
     And settings using the severities "task, nit"
