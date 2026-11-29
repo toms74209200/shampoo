@@ -1,6 +1,9 @@
 package budget
 
-import "github.com/toms74209200/shampoo/internal/rule"
+import (
+	"github.com/toms74209200/shampoo/internal/review"
+	"github.com/toms74209200/shampoo/internal/rule"
+)
 
 type Reviews struct {
 	Attempts int
@@ -34,10 +37,14 @@ func Diverged(lines []Line, task string, limit Reviews) bool {
 	return last >= 0 && counts[last] > 0 && (len(counts) > limit.Max || last > 0 && counts[last] >= counts[last-1] && charges > limit.Attempts)
 }
 
-func Reviewed(ledger []byte, run, task string, policies []string, limit Reviews) []Line {
+func Reviewed(ledger []byte, run, task string, findings review.Findings, limit Reviews) []Line {
 	lines := []Line{{Run: run, Task: task, Transition: "review", Outcome: rule.Pass}}
-	for _, policy := range policies {
-		lines = append(lines, Line{Run: run, Task: task, Transition: "review", Policy: policy, Outcome: rule.Finding})
+	for _, finding := range findings {
+		switch finding := finding.(type) {
+		case review.Must:
+			lines = append(lines, Line{Run: run, Task: task, Transition: "review", Policy: finding.Policy, Outcome: rule.Finding})
+		case review.Task, review.Imo, review.Nit:
+		}
 	}
 	if Diverged(append(ParseLedger(ledger), lines...), task, limit) {
 		lines = append(lines, Line{Run: run, Task: task, Transition: "review", Outcome: rule.Exceeded})

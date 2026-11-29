@@ -9,6 +9,8 @@ const HelpText = `Usage: shampoo <command> [args]
   shampoo ask                 Open an issue to ask a human (JSON stdin)
   shampoo init                Set up shampoo in a project (JSON stdin)
   shampoo review              Record a review of the tree (JSON stdin)
+  shampoo review --resolve <id> accepted|declined
+                              Resolve a finding other than must
   shampoo help                Print what commands do (also -h, --help)
   shampoo version             Print build version (also -v, --version)
 `

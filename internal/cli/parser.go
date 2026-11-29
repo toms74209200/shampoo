@@ -3,13 +3,15 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
 
+	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
 
 var Exits = map[rule.Outcome]int{rule.TaskFailure: 1, rule.WorkflowFailure: 2, rule.Exceeded: 3, rule.Handed: 4}
 
-var ErrUsage = errors.New("usage: shampoo guard <transition> | shampoo hook <transition> | shampoo next | shampoo review | shampoo policies [--json] | shampoo ask | shampoo init")
+var ErrUsage = errors.New("usage: shampoo guard <transition> | shampoo hook <transition> | shampoo next | shampoo review [--resolve <id> accepted|declined] | shampoo policies [--json] | shampoo ask | shampoo init")
 
 //sumtype:decl
 type Command interface{ command() }
@@ -21,6 +23,11 @@ type GuardHook struct{ Transition rule.Transition }
 type Next struct{}
 
 type Review struct{}
+
+type Resolve struct {
+	ID         int
+	Resolution review.Resolution
+}
 
 type Policies struct{}
 
@@ -39,6 +46,7 @@ func (GuardHook) command()    {}
 func (PoliciesHook) command() {}
 func (Next) command()         {}
 func (Review) command()       {}
+func (Resolve) command()      {}
 func (Policies) command()     {}
 func (Ask) command()          {}
 func (Init) command()         {}
@@ -51,6 +59,17 @@ func Parse(args []string) (Command, error) {
 		if command, ok := commands[args[0]]; ok {
 			return command, nil
 		}
+	}
+	if len(args) == 4 && args[0] == "review" && args[1] == "--resolve" {
+		id, err := strconv.Atoi(args[2])
+		if err != nil {
+			return nil, fmt.Errorf("shampoo review: finding id %q is not a number", args[2])
+		}
+		resolution, err := review.ParseResolution(args[3])
+		if err != nil {
+			return nil, fmt.Errorf("shampoo review: %w", err)
+		}
+		return Resolve{ID: id, Resolution: resolution}, nil
 	}
 	if len(args) == 2 && args[0] == "policies" && args[1] == "--json" {
 		return PoliciesHook{}, nil

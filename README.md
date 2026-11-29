@@ -13,9 +13,9 @@ stateDiagram-v2
     Editing --> TaskDone: task done / task checks
     TaskDone --> Review: review policies exist
     TaskDone --> PR: PR opened / PR checks
-    Review --> Editing: findings
-    Review --> PR: reviewed without findings
-    Review --> HarnessRepair: findings do not converge
+    Review --> Editing: must findings
+    Review --> PR: no must findings, others resolved
+    Review --> HarnessRepair: must findings do not converge
     PR --> Editing: PR checks fail
     PR --> Merged: auto-merge
     Merged --> [*]
@@ -24,7 +24,7 @@ stateDiagram-v2
     HarnessRepair --> Human: repair budget exceeded
 ```
 
-- **Gates on every step**: The agent's hooks load `.shampoo/policies/` at session start and run `shampoo guard` on every edit and stop. Review findings and CI failures send the agent back to `Editing`.
+- **Gates on every step**: The agent's hooks load `.shampoo/policies/` at session start and run `shampoo guard` on every edit and stop. `must` review findings and CI failures send the agent back to `Editing`; other findings are resolved without another review.
 - **Automatic progression and merge**: `shampoo next` inspects git, GitHub, and a local ledger under `.git` to decide which step a task is in — and merges the PR via `gh` once the GitHub Actions workflows matching the changed files pass.
 - **Bounded retries**: Violations, slow checks, and open questions are counted against budgets. Instead of retrying forever, repeated failures move work to `HarnessRepair`, reaching `Human` only when repairs run out.
 
@@ -98,7 +98,8 @@ Called under the hood by skills and hooks:
 | `shampoo next` | Prints the next action as JSON; merges passing PRs via `gh`, or opens an issue if workflow reviews keep failing |
 | `shampoo guard <edit\|task>` | Runs checks for changed files and records outcomes in `.git` (`0` pass, `1` task failure, `2` workflow failure, `3` repair harness, `4` hand to human) |
 | `shampoo policies` | Prints `.shampoo/policies/` and `shampoo ask` instructions to `stdout` |
-| `shampoo review` | Records policy review findings in `.git` from JSON on `stdin` |
+| `shampoo review` | Records policy review findings, each with its severity, in `.git` from JSON on `stdin`; rejects findings without the fields of their severity |
+| `shampoo review --resolve <id> <accepted\|declined>` | Records how a finding other than `must` was settled |
 | `shampoo ask` | Opens a GitHub issue via `gh` from JSON on `stdin` and records it in `.git` |
 
 ## Documentation

@@ -66,6 +66,10 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			break
 		}
 		code, output = cli.Exits[outcome], stop
+	case cli.Resolve:
+		if err := orchestrator.Resolve("", c.ID, c.Resolution); err != nil {
+			code, message = 2, fmt.Sprintf("shampoo review: %v\n", err)
+		}
 	case cli.GuardHook:
 		input, err := io.ReadAll(stdin)
 		if err == nil {
