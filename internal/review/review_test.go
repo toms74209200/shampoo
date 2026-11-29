@@ -18,17 +18,18 @@ func TestParse(t *testing.T) {
 		name        string
 		policies    []policy.Policy
 		maxLength   int
+		change      Change
 		data        string
 		want        Findings
 		wantErr     bool
 		wantMessage []string
 	}{
-		{name: "when Parse with a must finding on a policy for review then returns it with its id", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "inline it"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{{File: "main.go", Line: 3}}, Evidence: text, Fix: "inline it"}}},
+		{name: "when Parse with a must finding on a policy for review then returns it with its id", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "inline it"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}}, Evidence: text, Fix: "inline it"}}},
 		{name: "when Parse with a finding of each other severity then returns them with ids in order", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "task", "title": "` + text + `", "cases": ["an empty list"]}, {"severity": "imo", "alternative": "` + text + `", "tradeoff": "longer"}, {"severity": "nit", "fix": "` + text + `"}]}`, want: Findings{Task{ID: 1, Title: text, Cases: []string{"an empty list"}}, Imo{ID: 2, Alternative: text, Tradeoff: "longer"}, Nit{ID: 3, Fix: text}}},
 		{name: "when Parse with no finding then returns an empty review", policies: marked, maxLength: 500, data: `{"findings": []}`, want: Findings{}},
-		{name: "when Parse with a must finding on a policy not for review then returns an error naming it and the policies for review", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "must", "policy": "layout", "at": [{"commit": "abc"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`policy "layout" is not marked for review; the policies marked for review are functions, tests`}},
-		{name: "when Parse with a must finding on an unknown policy then returns an error naming it", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "must", "policy": "comments", "at": [{"commit": "abc"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`policy "comments" does not exist`}},
-		{name: "when Parse with a must finding and no policy for review then returns an error saying so", policies: []policy.Policy{{ID: "layout"}}, maxLength: 500, data: `{"findings": [{"severity": "must", "policy": "layout", "at": [{"commit": "abc"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`no policy is marked for review`}},
+		{name: "when Parse with a must finding on a policy not for review then returns an error naming it and the policies for review", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "layout", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`policy "layout" is not marked for review; the policies marked for review are functions, tests`}},
+		{name: "when Parse with a must finding on an unknown policy then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "comments", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`policy "comments" does not exist`}},
+		{name: "when Parse with a must finding and no policy for review then returns an error saying so", policies: []policy.Policy{{ID: "layout"}}, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "layout", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`no policy is marked for review`}},
 		{name: "when Parse with a finding without a field of its severity then returns an error naming the field", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "imo", "alternative": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity imo has no tradeoff`}},
 		{name: "when Parse with a field of its severity left empty then returns an error naming the field", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "task", "title": "` + text + `", "cases": []}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity task has no cases`}},
 		{name: "when Parse with a field not of its severity then returns an error naming the field", policies: marked, maxLength: 500, data: `{"findings": [{"severity": "nit", "fix": "` + text + `", "comment": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity nit has comment, which is not one of its fields fix`}},
@@ -39,13 +40,23 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a text at the length limit then returns the finding", policies: marked, maxLength: 4, data: `{"findings": [{"severity": "task", "title": "abcd", "cases": ["éèêë"]}]}`, want: Findings{Task{ID: 1, Title: "abcd", Cases: []string{"éèêë"}}}},
 		{name: "when Parse with a text longer than the length limit then returns an error naming the field", policies: marked, maxLength: 4, data: `{"findings": [{"severity": "imo", "alternative": "abcde", "tradeoff": "abcd"}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity imo has alternative of 5 characters, more than 4`}},
 		{name: "when Parse with a case longer than the length limit then returns an error naming the cases", policies: marked, maxLength: 4, data: `{"findings": [{"severity": "task", "title": "abcd", "cases": ["abcd", "abcde"]}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity task has cases of 5 characters, more than 4`}},
-		{name: "when Parse with a policy id longer than the length limit then returns the finding", policies: []policy.Policy{{ID: "product-of-applications", Review: true}}, maxLength: 4, data: `{"findings": [{"severity": "must", "policy": "product-of-applications", "at": [{"commit": "abc"}], "evidence": "abcd", "fix": "abcd"}]}`, want: Findings{Must{ID: 1, Policy: "product-of-applications", At: []Location{{Commit: "abc"}}, Evidence: "abcd", Fix: "abcd"}}},
+		{name: "when Parse with a policy id longer than the length limit then returns the finding", policies: []policy.Policy{{ID: "product-of-applications", Review: true}}, maxLength: 4, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "product-of-applications", "at": [{"commit": "abc1234"}], "evidence": "abcd", "fix": "abcd"}]}`, want: Findings{Must{ID: 1, Policy: "product-of-applications", At: []Location{Commit{SHA: "abc1234"}}, Evidence: "abcd", Fix: "abcd"}}},
+		{name: "when Parse with a must finding at a line the change does not add then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 4}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is at line 4 of main.go, which the change has not added`}},
+		{name: "when Parse with a must finding at a line the change removes then returns it", policies: marked, maxLength: 500, change: Change{Removed: map[string][]int{"README.md": {1}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "README.md", "line": 1, "side": "old"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Removed{File: "README.md", Line: 1}}, Evidence: text, Fix: text}}},
+		{name: "when Parse with a must finding at a removed line the change does not remove then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"README.md": {1}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "README.md", "line": 1, "side": "old"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is at line 1 of README.md, which the change has not removed`}},
+		{name: "when Parse with a must finding at a commit outside the change then returns an error naming it", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "def5678"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is at commit def5678, which is not a commit of the change`}},
+		{name: "when Parse with a must finding at locations one of which is outside the change then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}, {"file": "lib.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is at line 3 of lib.go`}},
+		{name: "when Parse with a location of an unknown side then returns an error naming the side", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3, "side": "olde"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`side "olde" is not new or old`}},
+		{name: "when Parse with a location of a file and a commit then returns an error", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}, Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3, "commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`a file and a line of it, or a commit, not both`}},
+		{name: "when Parse with a commit of 7 characters in the change then returns the finding", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Commit{SHA: "abc1234"}}, Evidence: text, Fix: text}}},
+		{name: "when Parse with a commit of 6 characters in the change then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc123"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "abc123" is shorter than 7 characters`}},
+		{name: "when Parse with a commit shorter than 7 characters then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "a"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "a" is shorter than 7 characters`}},
 		{name: "when Parse with no findings field then returns an error", policies: marked, maxLength: 500, data: `{}`, wantErr: true, wantMessage: []string{`no findings`}},
 		{name: "when Parse with invalid JSON then returns an error", policies: marked, maxLength: 500, data: `{`, wantErr: true, wantMessage: []string{`invalid review`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse([]byte(tt.data), tt.policies, tt.maxLength)
+			got, err := Parse([]byte(tt.data), tt.policies, tt.maxLength, tt.change)
 
 			if tt.wantErr && err == nil {
 				t.Errorf("got %#v, want an error with %q", got, tt.wantMessage)
@@ -91,7 +102,7 @@ func TestFindingsMarshalJSON(t *testing.T) {
 		findings Findings
 		want     string
 	}{
-		{name: "when MarshalJSON with a finding of each severity then returns each with its severity and fields", findings: Findings{Must{ID: 1, Policy: "functions", At: []Location{{File: "main.go", Line: 3}, {Commit: text, BodyLine: 2}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}, Resolution: Resolution("accepted")}, Imo{ID: 3, Alternative: text, Tradeoff: text}, Nit{ID: 4, Fix: text, Resolution: Resolution("declined")}}, want: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3},{"commit":"` + text + `","body-line":2}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"],"resolution":"accepted"},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"declined"}]`},
+		{name: "when MarshalJSON with a finding of each severity then returns each with its severity and fields", findings: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}, Commit{SHA: text, BodyLine: 2}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}, Resolution: Resolution("accepted")}, Imo{ID: 3, Alternative: text, Tradeoff: text}, Nit{ID: 4, Fix: text, Resolution: Resolution("declined")}}, want: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3},{"commit":"` + text + `","body-line":2}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"],"resolution":"accepted"},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"declined"}]`},
 		{name: "when MarshalJSON with no findings then returns an empty list", findings: Findings{}, want: `[]`},
 	}
 	for _, tt := range tests {
@@ -113,7 +124,7 @@ func TestFindingsUnmarshalJSON(t *testing.T) {
 		want    Findings
 		wantErr bool
 	}{
-		{name: "when UnmarshalJSON with a finding of each severity then returns each case", data: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3,"side":"old"}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"]},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `","resolution":"declined"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"accepted"}]`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{{File: "main.go", Line: 3, Side: "old"}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}}, Imo{ID: 3, Alternative: text, Tradeoff: text, Resolution: Resolution("declined")}, Nit{ID: 4, Fix: text, Resolution: Resolution("accepted")}}},
+		{name: "when UnmarshalJSON with a finding of each severity then returns each case", data: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3,"side":"old"}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"]},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `","resolution":"declined"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"accepted"}]`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Removed{File: "main.go", Line: 3}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}}, Imo{ID: 3, Alternative: text, Tradeoff: text, Resolution: Resolution("declined")}, Nit{ID: 4, Fix: text, Resolution: Resolution("accepted")}}},
 		{name: "when UnmarshalJSON with no findings then returns an empty list", data: `[]`, want: Findings{}},
 		{name: "when UnmarshalJSON with an unknown severity then returns an error", data: `[{"id":1,"severity":"should","fix":"` + text + `"}]`, wantErr: true},
 		{name: "when UnmarshalJSON with invalid JSON then returns an error", data: `[{`, wantErr: true},
@@ -126,6 +137,34 @@ func TestFindingsUnmarshalJSON(t *testing.T) {
 
 			if tt.wantErr != (err != nil) || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
 				t.Errorf("got %#v, %v, want %#v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseChange(t *testing.T) {
+	commit := rand.Text()
+	tests := []struct {
+		name    string
+		patch   string
+		commits []string
+		want    Change
+	}{
+		{name: "when ParseChange with hunks then returns the lines each side changes and the commits", patch: "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -2,2 +2,3 @@\n-a\n-b\n+c\n+d\n+e\n@@ -9 +10 @@\n-f\n+g\n", commits: []string{commit}, want: Change{Added: map[string][]int{"main.go": {2, 3, 4, 10}}, Removed: map[string][]int{"main.go": {2, 3, 9}}, Commits: []string{commit}}},
+		{name: "when ParseChange with a new file then returns its lines added and none removed", patch: "diff --git a/lib.go b/lib.go\nnew file mode 100644\n--- /dev/null\n+++ b/lib.go\n@@ -0,0 +1,2 @@\n+a\n+b\n", want: Change{Added: map[string][]int{"lib.go": {1, 2}}, Removed: map[string][]int{}}},
+		{name: "when ParseChange with a deleted file then returns its lines removed and none added", patch: "diff --git a/old.go b/old.go\ndeleted file mode 100644\n--- a/old.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n", want: Change{Added: map[string][]int{}, Removed: map[string][]int{"old.go": {1}}}},
+		{name: "when ParseChange with removed and added lines that look like file headers then returns them as lines", patch: "diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- a comment\n+++ a sum\n@@ -5 +5 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"q.sql": {1, 5}}, Removed: map[string][]int{"q.sql": {1, 5}}}},
+		{name: "when ParseChange with quoted paths then returns them unquoted", patch: "diff --git \"a/caf\\303\\251.go\" \"b/caf\\303\\251.go\"\n--- \"a/caf\\303\\251.go\"\n+++ \"b/caf\\303\\251.go\"\n@@ -1 +1 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"café.go": {1}}, Removed: map[string][]int{"café.go": {1}}}},
+		{name: "when ParseChange with a path git ends with a tab then returns the path without it", patch: "diff --git a/a b.go b/a b.go\n--- a/a b.go\t\n+++ b/a b.go\t\n@@ -1 +1 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"a b.go": {1}}, Removed: map[string][]int{"a b.go": {1}}}},
+		{name: "when ParseChange with no newline at the end of a file then returns the lines after it as lines", patch: "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n\\ No newline at end of file\n+a\n+++ x\n", want: Change{Added: map[string][]int{"x": {1, 2}}, Removed: map[string][]int{"x": {1}}}},
+		{name: "when ParseChange with no patch then returns no lines", patch: "", want: Change{Added: map[string][]int{}, Removed: map[string][]int{}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ParseChange([]byte(tt.patch), tt.commits)
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})
 	}

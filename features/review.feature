@@ -469,7 +469,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the exit code is 2
 
-  @skip
   @sha:0e612859b16c
   Scenario: A must finding at a line the change does not add is rejected
     Given a policy "functions" for review
@@ -479,7 +478,6 @@ Feature: Review a task against its policies
     And stderr contains "README.md"
     And the review is not recorded
 
-  @skip
   @sha:d77433cc11e8
   Scenario: A must finding past the lines the change adds is rejected
     Given a policy "functions" for review
@@ -488,7 +486,6 @@ Feature: Review a task against its policies
     Then the exit code is 2
     And stderr contains "main.go"
 
-  @skip
   @sha:75f1d981d102
   Scenario: A must finding at a line the change removes is recorded
     Given a policy "functions" for review
@@ -497,7 +494,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at the removed line 1 of "README.md"
     Then the exit code is 0
 
-  @skip
   @sha:c876eb9c5b68
   Scenario: A must finding at a commit outside the change is rejected
     Given a policy "functions" for review
@@ -507,7 +503,6 @@ Feature: Review a task against its policies
     Then the exit code is 2
     And stderr contains "commit"
 
-  @skip
   @sha:d3bc67c0fdd4
   Scenario: A must finding at a commit of the change is recorded
     Given a policy "functions" for review

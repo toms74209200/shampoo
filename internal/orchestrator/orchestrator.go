@@ -316,11 +316,23 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	findings, err := review.Parse(data, policies, options.MaxCommentLength)
+	base, err := repo.Base()
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
 	tree, err := repo.Snapshot()
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	patch, err := repo.Patch(base, tree)
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	commits, err := repo.Commits()
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	findings, err := review.Parse(data, policies, options.MaxCommentLength, review.ParseChange(patch, commits))
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}

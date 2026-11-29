@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -27,12 +28,66 @@ var Severities = []Severity{
 	{Name: "nit", Fields: []string{"fix"}},
 }
 
-type Location struct {
+//sumtype:decl
+type Location interface{ location() }
+
+type Added struct {
+	File string
+	Line int
+}
+
+type Removed struct {
+	File string
+	Line int
+}
+
+type Commit struct {
+	SHA      string
+	BodyLine int
+}
+
+func (Added) location()   {}
+func (Removed) location() {}
+func (Commit) location()  {}
+
+type place struct {
 	File     string `json:"file,omitempty"`
 	Line     int    `json:"line,omitempty"`
 	Side     string `json:"side,omitempty"`
 	Commit   string `json:"commit,omitempty"`
 	BodyLine int    `json:"body-line,omitempty"`
+}
+
+func (p place) parse() (Location, error) {
+	file := p.File != "" && p.Line > 0 && p.BodyLine == 0 && p.Commit == ""
+	switch {
+	case file && (p.Side == "" || p.Side == "new"):
+		return Added{File: p.File, Line: p.Line}, nil
+	case file && p.Side == "old":
+		return Removed{File: p.File, Line: p.Line}, nil
+	case file:
+		return nil, fmt.Errorf("side %q is not new or old", p.Side)
+	case len(p.Commit) >= 7 && p.File == "" && p.Line == 0 && p.Side == "" && p.BodyLine >= 0:
+		return Commit{SHA: p.Commit, BodyLine: p.BodyLine}, nil
+	case p.Commit != "" && p.File == "" && p.Line == 0 && p.Side == "":
+		return nil, fmt.Errorf("commit %q is shorter than 7 characters of its SHA", p.Commit)
+	}
+	return nil, errors.New("a location is a file and a line of it, or a commit, not both")
+}
+
+func places(locations []Location) []place {
+	var placed []place
+	for _, location := range locations {
+		switch location := location.(type) {
+		case Added:
+			placed = append(placed, place{File: location.File, Line: location.Line})
+		case Removed:
+			placed = append(placed, place{File: location.File, Line: location.Line, Side: "old"})
+		case Commit:
+			placed = append(placed, place{Commit: location.SHA, BodyLine: location.BodyLine})
+		}
+	}
+	return placed
 }
 
 type Resolution string
@@ -48,6 +103,51 @@ func ParseResolution(s string) (Resolution, error) {
 		return Unresolved, fmt.Errorf("%w: resolution %q is not accepted or declined", ErrInvalid, s)
 	}
 	return Resolution(s), nil
+}
+
+type Change struct {
+	Added   map[string][]int
+	Removed map[string][]int
+	Commits []string
+}
+
+func ParseChange(patch []byte, commits []string) Change {
+	change := Change{Added: map[string][]int{}, Removed: map[string][]int{}, Commits: commits}
+	var old, new string
+	content := 0
+	for _, line := range strings.Split(string(patch), "\n") {
+		var from, removed, to, added int
+		path, _, _ := strings.Cut(line[min(len(line), 4):], "\t")
+		if unquoted, err := strconv.Unquote(path); err == nil {
+			path = unquoted
+		}
+		switch {
+		case strings.HasPrefix(line, "\\"):
+		case content > 0:
+			content--
+		case strings.HasPrefix(line, "--- "):
+			old = strings.TrimPrefix(path, "a/")
+		case strings.HasPrefix(line, "+++ "):
+			new = strings.TrimPrefix(path, "b/")
+		case strings.HasPrefix(line, "@@ "):
+			ranges := strings.Fields(line)
+			removed, added = 1, 1
+			if _, err := fmt.Sscanf(ranges[1], "-%d,%d", &from, &removed); err != nil {
+				_, _ = fmt.Sscanf(ranges[1], "-%d", &from)
+			}
+			if _, err := fmt.Sscanf(ranges[2], "+%d,%d", &to, &added); err != nil {
+				_, _ = fmt.Sscanf(ranges[2], "+%d", &to)
+			}
+			content = removed + added
+			for i := range removed {
+				change.Removed[old] = append(change.Removed[old], from+i)
+			}
+			for i := range added {
+				change.Added[new] = append(change.Added[new], to+i)
+			}
+		}
+	}
+	return change
 }
 
 //sumtype:decl
@@ -92,7 +192,7 @@ type entry struct {
 	ID          int        `json:"id"`
 	Severity    string     `json:"severity"`
 	Policy      string     `json:"policy,omitempty"`
-	At          []Location `json:"at,omitempty"`
+	At          []place    `json:"at,omitempty"`
 	Evidence    string     `json:"evidence,omitempty"`
 	Fix         string     `json:"fix,omitempty"`
 	Title       string     `json:"title,omitempty"`
@@ -107,7 +207,7 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: finding.At, Evidence: finding.Evidence, Fix: finding.Fix})
+			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix})
 		case Task:
 			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
 		case Imo:
@@ -126,7 +226,13 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	}
 	cases := map[string]func(entry) Finding{
 		"must": func(e entry) Finding {
-			return Must{ID: e.ID, Policy: e.Policy, At: e.At, Evidence: e.Evidence, Fix: e.Fix}
+			var at []Location
+			for _, p := range e.At {
+				if location, err := p.parse(); err == nil {
+					at = append(at, location)
+				}
+			}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {
@@ -146,7 +252,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func Parse(data []byte, policies []policy.Policy, maxLength int) (Findings, error) {
+func Parse(data []byte, policies []policy.Policy, maxLength int, change Change) (Findings, error) {
 	var review struct {
 		Findings *[]map[string]json.RawMessage `json:"findings"`
 	}
@@ -219,6 +325,33 @@ func Parse(data []byte, policies []policy.Policy, maxLength int) (Findings, erro
 				}
 			}
 			return long
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var placed []place
+			_ = json.Unmarshal(fields["at"], &placed)
+			var outside []string
+			for i, p := range placed {
+				location, err := p.parse()
+				if err != nil {
+					outside = append(outside, fmt.Sprintf("finding %d has location %d that is not one: %v", id, i+1, err))
+					continue
+				}
+				switch location := location.(type) {
+				case Added:
+					if !slices.Contains(change.Added[location.File], location.Line) {
+						outside = append(outside, fmt.Sprintf("finding %d is at line %d of %s, which the change has not added; what lies outside the change is a task finding", id, location.Line, location.File))
+					}
+				case Removed:
+					if !slices.Contains(change.Removed[location.File], location.Line) {
+						outside = append(outside, fmt.Sprintf("finding %d is at line %d of %s, which the change has not removed; what lies outside the change is a task finding", id, location.Line, location.File))
+					}
+				case Commit:
+					if !slices.ContainsFunc(change.Commits, func(commit string) bool { return strings.HasPrefix(commit, location.SHA) }) {
+						outside = append(outside, fmt.Sprintf("finding %d is at commit %s, which is not a commit of the change", id, location.SHA))
+					}
+				}
+			}
+			return outside
 		},
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			encoded, err := json.Marshal(fields)
