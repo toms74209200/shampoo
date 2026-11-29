@@ -214,20 +214,8 @@ func Parse(o Observation) Observed {
 		case !mine && len(marked) > 0, found && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head):
 			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements}}
 		case found:
-			switch o.Convergence.(type) {
-			case budget.Exhausted:
-				return Settled{State: Handed{Branch: o.Branch}}
-			case budget.Diverging:
-				var policies []string
-				for _, finding := range o.Record.Findings {
-					if !slices.Contains(policies, finding.Policy) {
-						policies = append(policies, finding.Policy)
-					}
-				}
-				return Settled{State: Repairing{Branch: o.Branch, Policies: policies}}
-			case budget.Converging:
-			}
-			return Settled{State: Editing{Branch: o.Branch, Findings: o.Record.Findings}}
+			state, _ := Converged(o.Branch, o.Record.Findings, o.Convergence)
+			return Settled{State: state}
 		}
 		return Settled{State: Ready{Branch: o.Branch}}
 	}
@@ -256,6 +244,35 @@ func Parse(o Observation) Observed {
 		return Settled{State: Waiting{Branch: o.Branch}}
 	}
 	return Passed{Branch: o.Branch}
+}
+
+func Converged(branch string, findings []review.Finding, c budget.Convergence) (State, rule.Outcome) {
+	switch c.(type) {
+	case budget.Exhausted:
+		return Handed{Branch: branch}, rule.Handed
+	case budget.Diverging:
+		var policies []string
+		for _, finding := range findings {
+			if !slices.Contains(policies, finding.Policy) {
+				policies = append(policies, finding.Policy)
+			}
+		}
+		return Repairing{Branch: branch, Policies: policies}, rule.Exceeded
+	case budget.Converging:
+	}
+	return Editing{Branch: branch, Findings: findings}, rule.Pass
+}
+
+func Reviewed(branch string, findings []review.Finding, c budget.Convergence) (rule.Outcome, string, error) {
+	state, outcome := Converged(branch, findings, c)
+	if outcome == rule.Pass {
+		return outcome, "", nil
+	}
+	encoded, err := json.Marshal(Decide(state))
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	return outcome, string(encoded) + "\n", nil
 }
 
 func Start(o Observation, opened question.Open) Observed {

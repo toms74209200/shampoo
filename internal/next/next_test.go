@@ -139,6 +139,34 @@ func TestDecide(t *testing.T) {
 	}
 }
 
+func TestReviewed(t *testing.T) {
+	branch := rand.Text()
+	url := rand.Text()
+	tests := []struct {
+		name        string
+		findings    []review.Finding
+		convergence budget.Convergence
+		wantOutcome rule.Outcome
+		wantOutput  string
+	}{
+		{name: "when Reviewed with findings that converge then returns pass without output", findings: []review.Finding{{Policy: "functions", Comment: url}}, convergence: budget.Converging{}, wantOutcome: rule.Outcome("pass"), wantOutput: ""},
+		{name: "when Reviewed with findings that diverge then returns exceeded with repairing their policies once each", findings: []review.Finding{{Policy: "functions", Comment: url}, {Policy: "tests", Comment: url}, {Policy: "functions", Comment: url}}, convergence: budget.Diverging{}, wantOutcome: rule.Outcome("budget-exceeded"), wantOutput: `{"action":"repair-harness","branch":"` + branch + `","policies":["functions","tests"]}` + "\n"},
+		{name: "when Reviewed with findings that diverge beyond the repair attempts then returns handed with handing to a human", findings: []review.Finding{{Policy: "functions", Comment: url}}, convergence: budget.Exhausted{}, wantOutcome: rule.Outcome("repair-exceeded"), wantOutput: `{"action":"hand-to-human","branch":"` + branch + `"}` + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outcome, output, err := Reviewed(branch, tt.findings, tt.convergence)
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if outcome != tt.wantOutcome || output != tt.wantOutput {
+				t.Errorf("got %q %q, want %q %q", outcome, output, tt.wantOutcome, tt.wantOutput)
+			}
+		})
+	}
+}
+
 func TestParseRecord(t *testing.T) {
 	tests := []struct {
 		name    string
