@@ -157,6 +157,71 @@ def when_reviewing_two_violations(workspace, shampoo_binary, fake_bin, run_resul
     run_review(workspace, shampoo_binary, fake_bin, run_result, [nit, imo])
 
 
+@given(parsers.parse("settings limiting the text of a finding to {count:d} characters"))
+def given_text_limit(workspace, settings_sections, count):
+    settings_sections.setdefault("state-machine.review.findings", {})["max-comment-length"] = count
+    write_settings(workspace, settings_sections)
+
+
+@given("settings not rejecting late must findings")
+def given_late_must_allowed(workspace, settings_sections):
+    settings_sections.setdefault("state-machine.review.findings", {})["no-late-must"] = False
+    write_settings(workspace, settings_sections)
+
+
+@given(parsers.parse('settings using the severities "{severities}"'))
+def given_severities(workspace, settings_sections, severities):
+    settings_sections.setdefault("state-machine.review", {})["severities"] = severities.split(", ")
+    write_settings(workspace, settings_sections)
+
+
+@given(parsers.parse('a removed line {line:d} of "{path}"'))
+def given_removed_line(workspace, line, path):
+    file = workspace / path
+    lines = file.read_text().splitlines(keepends=True)
+    del lines[line - 1]
+    file.write_text("".join(lines))
+
+
+@when(parsers.parse('I run "shampoo review" with a nit finding of {count:d} characters'))
+def when_reviewing_long_nit(workspace, shampoo_binary, fake_bin, run_result, count):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [other_finding("nit", "x" * count)])
+
+
+@when(parsers.parse('I run "shampoo review" with a task finding with a case of {count:d} characters'))
+def when_reviewing_long_case(workspace, shampoo_binary, fake_bin, run_result, count):
+    finding = {**other_finding("task", "short"), "cases": ["x" * count]}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with an? (?P<severity>task|imo|nit) finding'))
+def when_reviewing_other(workspace, shampoo_binary, fake_bin, run_result, severity):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [other_finding(severity, "found")])
+
+
+def must_at(policy_id: str, location: dict) -> dict:
+    return {"severity": "must", "policy": policy_id, "at": [location], "evidence": "found", "fix": "change it"}
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_line(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, {"file": path, "line": int(line)})])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at the removed line (?P<line>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_removed_line(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    location = {"file": path, "line": int(line), "side": "old"}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, location)])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at the (?P<which>first|latest) commit'))
+def when_reviewing_at_commit(workspace, shampoo_binary, fake_bin, run_result, policy_id, which):
+    git = ["git", "-C", str(workspace)]
+    commits = subprocess.run([*git, "rev-list", "--reverse", "HEAD"], check=True, capture_output=True, text=True).stdout.split()
+    commit = commits[0] if which == "first" else commits[-1]
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, {"commit": commit})])
+
+
 @then(parsers.parse('the next action has the policies "{policy_ids}"'))
 def then_policies(run_result, policy_ids):
     got = next_action(run_result).get("policies")

@@ -416,3 +416,158 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions"
     Then the exit code is 0
     And stdout is empty
+
+  @skip
+  Scenario: A text of a finding longer than the limit is rejected
+    Given a policy "functions" for review
+    And settings limiting the text of a finding to 10 characters
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a nit finding of 11 characters
+    Then the exit code is 2
+    And stderr contains "fix"
+    And the review is not recorded
+
+  @skip
+  Scenario: A text of a finding within the limit is recorded
+    Given a policy "functions" for review
+    And settings limiting the text of a finding to 10 characters
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a nit finding of 10 characters
+    Then the exit code is 0
+
+  @skip
+  Scenario: A case of a finding longer than the limit is rejected
+    Given a policy "functions" for review
+    And settings limiting the text of a finding to 10 characters
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a task finding with a case of 11 characters
+    Then the exit code is 2
+    And stderr contains "cases"
+
+  @skip
+  Scenario: A text of a finding longer than 500 characters is rejected by default
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a nit finding of 501 characters
+    Then the exit code is 2
+    And stderr contains "fix"
+
+  @skip
+  Scenario: A limit of no characters on the text of a finding is a workflow failure
+    Given a policy "functions" for review
+    And settings limiting the text of a finding to 0 characters
+    When I run "shampoo next"
+    Then the exit code is 2
+
+  @skip
+  Scenario: A must finding at a line the change does not add is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md"
+    Then the exit code is 2
+    And stderr contains "README.md"
+    And the review is not recorded
+
+  @skip
+  Scenario: A must finding past the lines the change adds is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 2 of "main.go"
+    Then the exit code is 2
+    And stderr contains "main.go"
+
+  @skip
+  Scenario: A must finding at a line the change removes is recorded
+    Given a policy "functions" for review
+    And a removed line 1 of "README.md"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at the removed line 1 of "README.md"
+    Then the exit code is 0
+
+  @skip
+  Scenario: A must finding at a commit outside the change is rejected
+    Given a policy "functions" for review
+    And the changes are committed
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at the first commit
+    Then the exit code is 2
+    And stderr contains "commit"
+
+  @skip
+  Scenario: A must finding at a commit of the change is recorded
+    Given a policy "functions" for review
+    And the changes are committed
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at the latest commit
+    Then the exit code is 0
+
+  @skip
+  Scenario: A must finding at a line the changes since the previous review did not touch is rejected as late
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
+    Then the exit code is 2
+    And stderr contains "late"
+    And the review is not recorded
+
+  @skip
+  Scenario: A must finding at a line changed since the previous review is recorded
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 2 of "main.go"
+    Then the exit code is 0
+
+  @skip
+  Scenario: A must finding at a commit is not rejected as late
+    Given a policy "functions" for review
+    And the changes are committed
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And the commits are made again with the same tree
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at the latest commit
+    Then the exit code is 0
+
+  @skip
+  Scenario: Without rejecting late must findings, a late must finding is recorded
+    Given a policy "functions" for review
+    And settings not rejecting late must findings
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
+    Then the exit code is 0
+
+  @skip
+  Scenario: The review is told only the severities in use
+    Given a policy "functions" for review
+    And settings using the severities "must, nit"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the next action has the severities "must, nit"
+
+  @skip
+  Scenario: A finding of a severity not in use is rejected
+    Given a policy "functions" for review
+    And settings using the severities "must, nit"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with an imo finding
+    Then the exit code is 2
+    And stderr contains "imo"
+    And the review is not recorded
+
+  @skip
+  Scenario: Severities in use without must are a workflow failure
+    Given a policy "functions" for review
+    And settings using the severities "task, nit"
+    When I run "shampoo next"
+    Then the exit code is 2
