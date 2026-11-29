@@ -31,6 +31,16 @@ var Severities = []Severity{
 //sumtype:decl
 type Location interface{ location() }
 
+func InUse(names []string) []Severity {
+	var used []Severity
+	for _, severity := range Severities {
+		if slices.Contains(names, severity.Name) {
+			used = append(used, severity)
+		}
+	}
+	return used
+}
+
 type Added struct {
 	File string
 	Line int
@@ -284,10 +294,11 @@ func Late(before, since Change) Check {
 }
 
 type Rules struct {
-	Policies  []policy.Policy
-	MaxLength int
-	Change    Change
-	Checks    []Check
+	Policies   []policy.Policy
+	MaxLength  int
+	Change     Change
+	Checks     []Check
+	Severities []Severity
 }
 
 func Parse(data []byte, rules Rules) (Findings, error) {
@@ -312,7 +323,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		known = "no policy is marked for review"
 	}
 	var names []string
-	for _, s := range Severities {
+	for _, s := range rules.Severities {
 		names = append(names, s.Name)
 	}
 	checks := []Check{
@@ -410,7 +421,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		id := i + 1
 		var name string
 		_ = json.Unmarshal(fields["severity"], &name)
-		at := slices.IndexFunc(Severities, func(s Severity) bool { return s.Name == name })
+		at := slices.IndexFunc(rules.Severities, func(s Severity) bool { return s.Name == name })
 		switch {
 		case name == "":
 			violations = append(violations, fmt.Sprintf("finding %d has no severity; the severities are %s", id, strings.Join(names, ", ")))
@@ -420,7 +431,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			continue
 		}
 		for _, check := range checks {
-			violations = append(violations, check(id, Severities[at], fields)...)
+			violations = append(violations, check(id, rules.Severities[at], fields)...)
 		}
 		identified := maps.Clone(fields)
 		identified["id"] = json.RawMessage(fmt.Sprint(id))

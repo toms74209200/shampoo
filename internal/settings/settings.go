@@ -7,6 +7,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
 
@@ -18,6 +19,7 @@ type Settings struct {
 	MaxReviews       int
 	MaxCommentLength int
 	NoLateMust       bool
+	Severities       []review.Severity
 	Tasks            string
 	MaxWaitMinutes   int
 	Merge            string
@@ -50,6 +52,7 @@ func Parse(data []byte) (Settings, error) {
 				Requirements      map[string]any `toml:"requirements"`
 				MaxFailedAttempts int            `toml:"max-failed-attempts"`
 				MaxReviews        int            `toml:"max-reviews"`
+				Severities        []string       `toml:"severities"`
 				Findings          struct {
 					MaxCommentLength int  `toml:"max-comment-length"`
 					NoLateMust       bool `toml:"no-late-must"`
@@ -80,6 +83,7 @@ func Parse(data []byte) (Settings, error) {
 	file.StateMachine.HarnessRepair.MaxFailedAttempts = 3
 	file.StateMachine.Review.MaxFailedAttempts = 2
 	file.StateMachine.Review.MaxReviews = 5
+	file.StateMachine.Review.Severities = []string{"must", "task", "imo", "nit"}
 	file.StateMachine.Review.Findings.MaxCommentLength = 500
 	file.StateMachine.Review.Findings.NoLateMust = true
 	file.Orchestrator.MaxWaitMinutes = 60
@@ -102,6 +106,9 @@ func Parse(data []byte) (Settings, error) {
 	}
 	if file.StateMachine.Review.MaxReviews < 1 {
 		return Settings{}, fmt.Errorf("%w: max-reviews %d of the review is less than one", ErrInvalid, file.StateMachine.Review.MaxReviews)
+	}
+	if severities := file.StateMachine.Review.Severities; !slices.Contains(severities, "must") || len(review.InUse(severities)) != len(severities) {
+		return Settings{}, fmt.Errorf("%w: severities %v of the review are not some of must, task, imo and nit, once each and with must", ErrInvalid, severities)
 	}
 	if file.StateMachine.Review.Findings.MaxCommentLength < 1 {
 		return Settings{}, fmt.Errorf("%w: max-comment-length %d of the review findings is less than one", ErrInvalid, file.StateMachine.Review.Findings.MaxCommentLength)
@@ -142,5 +149,5 @@ func Parse(data []byte) (Settings, error) {
 	if !slices.Contains([]string{"merge", "squash", "rebase"}, file.Orchestrator.Merge) {
 		return Settings{}, fmt.Errorf("%w: merge %q is not merge, squash or rebase", ErrInvalid, file.Orchestrator.Merge)
 	}
-	return Settings{RepairAttempts: file.StateMachine.HarnessRepair.MaxFailedAttempts, ReviewAttempts: file.StateMachine.Review.MaxFailedAttempts, MaxReviews: file.StateMachine.Review.MaxReviews, MaxCommentLength: file.StateMachine.Review.Findings.MaxCommentLength, NoLateMust: file.StateMachine.Review.Findings.NoLateMust, Tasks: file.Orchestrator.Tasks, MaxWaitMinutes: file.Orchestrator.MaxWaitMinutes, Merge: file.Orchestrator.Merge, Requirements: file.StateMachine.Review.Requirements, MaxSeconds: maxSeconds, TimeBudget: file.TimeBudget.Budget, TimeStop: file.TimeBudget.Stop, FailureBudget: file.WorkflowFailure.Budget, FailureStop: file.WorkflowFailure.Stop, MaxOpen: file.HumanReview.MaxOpen, WorkflowReview: file.StateMachine.WorkflowReview}, nil
+	return Settings{RepairAttempts: file.StateMachine.HarnessRepair.MaxFailedAttempts, ReviewAttempts: file.StateMachine.Review.MaxFailedAttempts, MaxReviews: file.StateMachine.Review.MaxReviews, MaxCommentLength: file.StateMachine.Review.Findings.MaxCommentLength, NoLateMust: file.StateMachine.Review.Findings.NoLateMust, Severities: review.InUse(file.StateMachine.Review.Severities), Tasks: file.Orchestrator.Tasks, MaxWaitMinutes: file.Orchestrator.MaxWaitMinutes, Merge: file.Orchestrator.Merge, Requirements: file.StateMachine.Review.Requirements, MaxSeconds: maxSeconds, TimeBudget: file.TimeBudget.Budget, TimeStop: file.TimeBudget.Stop, FailureBudget: file.WorkflowFailure.Budget, FailureStop: file.WorkflowFailure.Stop, MaxOpen: file.HumanReview.MaxOpen, WorkflowReview: file.StateMachine.WorkflowReview}, nil
 }

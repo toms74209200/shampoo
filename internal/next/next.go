@@ -26,6 +26,7 @@ type Observation struct {
 	Head         string
 	Policies     []policy.Policy
 	Requirements map[string]any
+	Severities   []review.Severity
 	Record       *Record
 	Convergence  budget.Convergence
 	PullRequest  *PullRequest
@@ -107,6 +108,7 @@ type Done struct {
 	Branch       string
 	Policies     []string
 	Requirements map[string]any
+	Severities   []review.Severity
 }
 
 type Ready struct{ Branch string }
@@ -286,7 +288,7 @@ func Parse(o Observation) Observed {
 		changed := mine && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head)
 		switch {
 		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && changed:
-			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements}}
+			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements, Severities: o.Severities}}
 		case len(musts) > 0:
 			state, _ := Converged(o.Branch, open, o.Convergence)
 			return Settled{State: state}
@@ -399,7 +401,7 @@ func Decide(s State) Action {
 	case Handed:
 		return Action{Action: "hand-to-human", Branch: s.Branch}
 	case Done:
-		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: review.Severities}
+		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: s.Severities}
 	case Ready:
 		return Action{Action: "open-pr", Branch: s.Branch}
 	case Failing:
