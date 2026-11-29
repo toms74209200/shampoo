@@ -20,6 +20,7 @@ func TestParse(t *testing.T) {
 		policies    []policy.Policy
 		maxLength   int
 		change      Change
+		checks      []Check
 		data        string
 		want        Findings
 		wantErr     bool
@@ -52,12 +53,14 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a commit of 7 characters in the change then returns the finding", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Commit{SHA: "abc1234"}}, Evidence: text, Fix: text}}},
 		{name: "when Parse with a commit of 6 characters in the change then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc123"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "abc123" is shorter than 7 characters`}},
 		{name: "when Parse with a commit shorter than 7 characters then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "a"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "a" is shorter than 7 characters`}},
+		{name: "when Parse with a supplied check that finds a violation then returns an error naming it", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return []string{"a supplied violation"} }}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`a supplied violation`}},
+		{name: "when Parse with a supplied check that finds nothing then returns the finding", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return nil }}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, want: Findings{Nit{ID: 1, Fix: text}}},
 		{name: "when Parse with no findings field then returns an error", policies: marked, maxLength: 500, data: `{}`, wantErr: true, wantMessage: []string{`no findings`}},
 		{name: "when Parse with invalid JSON then returns an error", policies: marked, maxLength: 500, data: `{`, wantErr: true, wantMessage: []string{`invalid review`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change})
+			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change, Checks: tt.checks})
 
 			if tt.wantErr && err == nil {
 				t.Errorf("got %#v, want an error with %q", got, tt.wantMessage)
