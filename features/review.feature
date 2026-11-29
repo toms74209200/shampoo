@@ -417,7 +417,6 @@ Feature: Review a task against its policies
     Then the exit code is 0
     And stdout is empty
 
-  @skip
   @sha:5759c9ff9589
   Scenario Outline: A text of a finding longer than the limit is rejected
     Given a policy "functions" for review
@@ -438,7 +437,6 @@ Feature: Review a task against its policies
       | imo      | tradeoff    |
       | nit      | fix         |
 
-  @skip
   @sha:573e7b5633aa
   Scenario Outline: A text of a finding within the limit is recorded
     Given a policy "functions" for review
@@ -452,7 +450,6 @@ Feature: Review a task against its policies
       | nit      | fix   |
       | task     | cases |
 
-  @skip
   @sha:3a4403bb0967
   Scenario Outline: A text of a finding is limited to 500 characters by default
     Given a policy "functions" for review
@@ -465,7 +462,6 @@ Feature: Review a task against its policies
       | 500   | 0    |
       | 501   | 2    |
 
-  @skip
   @sha:8901b290a540
   Scenario: A limit of no characters on the text of a finding is a workflow failure
     Given a policy "functions" for review

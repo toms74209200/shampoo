@@ -308,7 +308,15 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	findings, err := review.Parse(data, policies)
+	configured, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	options, err := settings.Parse(configured)
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	findings, err := review.Parse(data, policies, options.MaxTextLength)
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
@@ -329,14 +337,6 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 		return rule.WorkflowFailure, "", err
 	}
 	if err := files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func([]byte) ([]byte, error) { return encoded, nil }); err != nil {
-		return rule.WorkflowFailure, "", err
-	}
-	configured, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
-	if err != nil {
-		return rule.WorkflowFailure, "", err
-	}
-	options, err := settings.Parse(configured)
-	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
 	run := rand.Text()

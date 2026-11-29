@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/toms74209200/shampoo/internal/policy"
 )
@@ -145,7 +146,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func Parse(data []byte, policies []policy.Policy) (Findings, error) {
+func Parse(data []byte, policies []policy.Policy, maxLength int) (Findings, error) {
 	var review struct {
 		Findings *[]map[string]json.RawMessage `json:"findings"`
 	}
@@ -201,6 +202,23 @@ func Parse(data []byte, policies []policy.Policy) (Findings, error) {
 				return []string{fmt.Sprintf("finding %d: policy %q is not marked for review; %s", id, named, known)}
 			}
 			return nil
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var long []string
+			for _, field := range severity.Fields {
+				var texts []string
+				var text string
+				if json.Unmarshal(fields[field], &text) == nil {
+					texts = append(texts, text)
+				}
+				_ = json.Unmarshal(fields[field], &texts)
+				for _, text := range texts {
+					if length := utf8.RuneCountInString(text); length > maxLength && field != "policy" {
+						long = append(long, fmt.Sprintf("finding %d of severity %s has %s of %d characters, more than %d", id, severity.Name, field, length, maxLength))
+					}
+				}
+			}
+			return long
 		},
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			encoded, err := json.Marshal(fields)
