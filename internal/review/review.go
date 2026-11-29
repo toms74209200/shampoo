@@ -50,6 +50,42 @@ func ParseResolution(s string) (Resolution, error) {
 	return Resolution(s), nil
 }
 
+type Change struct {
+	Added   map[string][]int
+	Removed map[string][]int
+	Commits []string
+}
+
+func ParseChange(patch []byte, commits []string) Change {
+	change := Change{Added: map[string][]int{}, Removed: map[string][]int{}, Commits: commits}
+	var old, new string
+	for _, line := range strings.Split(string(patch), "\n") {
+		var from, removed, to, added int
+		switch {
+		case strings.HasPrefix(line, "--- "):
+			old = strings.TrimPrefix(strings.TrimPrefix(line, "--- "), "a/")
+		case strings.HasPrefix(line, "+++ "):
+			new = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
+		case strings.HasPrefix(line, "@@ "):
+			ranges := strings.Fields(line)
+			removed, added = 1, 1
+			if _, err := fmt.Sscanf(ranges[1], "-%d,%d", &from, &removed); err != nil {
+				_, _ = fmt.Sscanf(ranges[1], "-%d", &from)
+			}
+			if _, err := fmt.Sscanf(ranges[2], "+%d,%d", &to, &added); err != nil {
+				_, _ = fmt.Sscanf(ranges[2], "+%d", &to)
+			}
+			for i := range removed {
+				change.Removed[old] = append(change.Removed[old], from+i)
+			}
+			for i := range added {
+				change.Added[new] = append(change.Added[new], to+i)
+			}
+		}
+	}
+	return change
+}
+
 //sumtype:decl
 type Finding interface{ finding() }
 
@@ -146,7 +182,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func Parse(data []byte, policies []policy.Policy, maxLength int) (Findings, error) {
+func Parse(data []byte, policies []policy.Policy, maxLength int, change Change) (Findings, error) {
 	var review struct {
 		Findings *[]map[string]json.RawMessage `json:"findings"`
 	}
@@ -219,6 +255,25 @@ func Parse(data []byte, policies []policy.Policy, maxLength int) (Findings, erro
 				}
 			}
 			return long
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var locations []Location
+			_ = json.Unmarshal(fields["at"], &locations)
+			var outside []string
+			for _, location := range locations {
+				lines, side := change.Added[location.File], "added"
+				if location.Side == "old" {
+					lines, side = change.Removed[location.File], "removed"
+				}
+				inCommits := location.Commit != "" && slices.ContainsFunc(change.Commits, func(commit string) bool { return strings.HasPrefix(commit, location.Commit) })
+				switch {
+				case location.Commit != "" && !inCommits:
+					outside = append(outside, fmt.Sprintf("finding %d is at commit %s, which is not a commit of the change", id, location.Commit))
+				case location.Commit == "" && !slices.Contains(lines, location.Line):
+					outside = append(outside, fmt.Sprintf("finding %d is at line %d of %s, which the change has not %s; what lies outside the change is a task finding", id, location.Line, location.File, side))
+				}
+			}
+			return outside
 		},
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			encoded, err := json.Marshal(fields)

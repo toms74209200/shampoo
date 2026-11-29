@@ -166,3 +166,27 @@ func (r Repository) Diff(from, to string) (Diff, error) {
 	}
 	return diff, nil
 }
+
+func (r Repository) Patch(from, to string) ([]byte, error) {
+	cmd := exec.Command("git", "diff", "--unified=0", "--no-renames", "--no-color", from, to)
+	cmd.Dir = r.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff --unified=0: %w", err)
+	}
+	return out, nil
+}
+
+func (r Repository) Commits() ([]string, error) {
+	branch, err := r.DefaultBranch()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("git", "rev-list", "HEAD", "^"+branch)
+	cmd.Dir = r.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git rev-list HEAD ^%s: %w", branch, err)
+	}
+	return strings.Fields(string(out)), nil
+}
