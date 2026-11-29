@@ -60,9 +60,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		output = string(encoded) + "\n"
 	case cli.Review:
-		if err := orchestrator.Review("", stdin); err != nil {
+		outcome, stop, err := orchestrator.Review("", stdin)
+		if err != nil {
 			code, message = 2, fmt.Sprintf("shampoo review: %v\n", err)
+			break
 		}
+		code, output = cli.Exits[outcome], stop
 	case cli.GuardHook:
 		input, err := io.ReadAll(stdin)
 		if err == nil {

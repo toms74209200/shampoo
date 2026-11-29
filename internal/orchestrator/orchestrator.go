@@ -295,65 +295,72 @@ func Ask(dir string, input io.Reader) (string, error) {
 	return url, err
 }
 
-func Review(dir string, input io.Reader) error {
+func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	repo, err := git.Open(dir)
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	policies, err := Policies(repo.Root)
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	data, err := io.ReadAll(input)
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	findings, err := review.Parse(data, policies)
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	tree, err := repo.Snapshot()
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	branch, err := repo.Branch()
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	commit, err := repo.Head()
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	encoded, err := json.Marshal(next.Record{Branch: branch, Tree: tree, Commit: commit, Findings: findings})
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	if err := files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func([]byte) ([]byte, error) { return encoded, nil }); err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	configured, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	options, err := settings.Parse(configured)
 	if err != nil {
-		return err
+		return rule.WorkflowFailure, "", err
 	}
 	var found []string
 	for _, finding := range findings {
 		found = append(found, finding.Policy)
 	}
 	run := rand.Text()
-	return files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
-		for _, line := range budget.Reviewed(ledger, run, branch, found, budget.Reviews{Attempts: options.ReviewAttempts, Max: options.MaxReviews}) {
+	limit := budget.Reviews{Attempts: options.ReviewAttempts, Max: options.MaxReviews}
+	var lines []budget.Line
+	err = files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
+		for _, line := range budget.Reviewed(ledger, run, branch, found, limit) {
 			encoded, err := json.Marshal(line)
 			if err != nil {
 				return nil, err
 			}
 			ledger = append(append(ledger, encoded...), '\n')
 		}
+		lines = budget.ParseLedger(ledger)
 		return ledger, nil
 	})
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	return next.Reviewed(branch, findings, budget.Converge(lines, branch, limit, options.RepairAttempts))
 }
 
 type Setup struct {
