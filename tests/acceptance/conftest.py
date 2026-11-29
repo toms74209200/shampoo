@@ -167,12 +167,18 @@ def given_git_repository(workspace):
     return head.stdout.strip()
 
 
+@pytest.fixture
+def last_change():
+    return {}
+
+
 @given(parsers.parse('a changed file "{path}"'))
-def given_changed_file(workspace, path):
+def given_changed_file(workspace, last_change, path):
     file = workspace / path
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("a") as f:
         f.write(secrets.token_hex(8) + "\n")
+    last_change.update({"file": path, "line": len(file.read_text().splitlines())})
 
 
 @given(parsers.parse('"{command}" has passed'))

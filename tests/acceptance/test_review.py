@@ -7,9 +7,33 @@ from conftest import next_action, run_shampoo, write_settings
 
 scenarios("../../features/review.feature")
 
+SEVERITY = r"(?P<severity>task|imo|nit)"
+
 
 def findings_input(findings: list) -> str:
     return json.dumps({"findings": findings})
+
+
+def must_finding(last_change: dict, policy_id: str, evidence: str) -> dict:
+    return {
+        "severity": "must",
+        "policy": policy_id,
+        "at": [{"file": last_change["file"], "line": last_change["line"]}],
+        "evidence": evidence,
+        "fix": "change it",
+    }
+
+
+def other_finding(severity: str, text: str) -> dict:
+    return {
+        "task": {"severity": "task", "title": text, "cases": ["a case"]},
+        "imo": {"severity": "imo", "alternative": text, "tradeoff": "a tradeoff"},
+        "nit": {"severity": "nit", "fix": text},
+    }[severity]
+
+
+def text_of(finding: dict):
+    return finding.get({"must": "evidence", "task": "title", "imo": "alternative", "nit": "fix"}.get(finding.get("severity"), ""))
 
 
 @given(parsers.parse('settings requiring "{key}" "{value}" of the review'))
@@ -26,15 +50,48 @@ def record_review(workspace, shampoo_binary, fake_bin, findings: list) -> None:
     )
 
 
-@given(parsers.parse('the review found "{comment}" on policy "{policy_id}"'))
-def given_review_found(workspace, shampoo_binary, fake_bin, comment, policy_id):
-    record_review(workspace, shampoo_binary, fake_bin, [{"policy": policy_id, "comment": comment}])
+@given(parsers.re(r'the review found a must finding "(?P<evidence>[^"]+)" on policy "(?P<policy_id>[^"]+)"'))
+def given_review_found(workspace, shampoo_binary, fake_bin, last_change, evidence, policy_id):
+    record_review(workspace, shampoo_binary, fake_bin, [must_finding(last_change, policy_id, evidence)])
 
 
-@given(parsers.re(r'the review found (?P<count>\d+) findings? on policy "(?P<policy_id>[^"]+)"'))
-def given_review_found_count(workspace, shampoo_binary, fake_bin, count, policy_id):
-    findings = [{"policy": policy_id, "comment": f"finding {i}"} for i in range(int(count))]
+@given(parsers.re(r'the review found (?P<count>\d+) must findings? on policy "(?P<policy_id>[^"]+)"'))
+def given_review_found_count(workspace, shampoo_binary, fake_bin, last_change, count, policy_id):
+    findings = [must_finding(last_change, policy_id, f"finding {i}") for i in range(int(count))]
     record_review(workspace, shampoo_binary, fake_bin, findings)
+
+
+@given(parsers.re(
+    r'the review found a must finding "(?P<evidence>[^"]+)" on policy "(?P<policy_id>[^"]+)" '
+    r'and a nit finding "(?P<fix>[^"]+)"'
+))
+def given_review_found_must_and_nit(workspace, shampoo_binary, fake_bin, last_change, evidence, policy_id, fix):
+    findings = [must_finding(last_change, policy_id, evidence), other_finding("nit", fix)]
+    record_review(workspace, shampoo_binary, fake_bin, findings)
+
+
+@given(parsers.re(
+    r'the review found (?P<count>\d+) must findings? on policy "(?P<policy_id>[^"]+)" '
+    r'and (?P<nits>\d+) nit findings'
+))
+def given_review_found_musts_and_nits(workspace, shampoo_binary, fake_bin, last_change, count, policy_id, nits):
+    findings = [must_finding(last_change, policy_id, f"finding {i}") for i in range(int(count))]
+    findings += [other_finding("nit", f"nit {i}") for i in range(int(nits))]
+    record_review(workspace, shampoo_binary, fake_bin, findings)
+
+
+@given(parsers.re(rf'the review found a {SEVERITY} finding "(?P<text>[^"]+)"'))
+def given_review_found_other(workspace, shampoo_binary, fake_bin, severity, text):
+    record_review(workspace, shampoo_binary, fake_bin, [other_finding(severity, text)])
+
+
+@given(parsers.parse("the finding {finding_id:d} is resolved as {resolution}"))
+def given_finding_resolved(workspace, shampoo_binary, fake_bin, finding_id, resolution):
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, f"shampoo review --resolve {finding_id} {resolution}")
+    assert result.returncode == 0, (
+        f"precondition failed: shampoo review --resolve exited {result.returncode}: "
+        f"stdout={result.stdout!r}, stderr={result.stderr!r}"
+    )
 
 
 @given(parsers.parse("settings allowing {count:d} reviews whose findings do not drop"))
@@ -54,13 +111,50 @@ def given_review_found_nothing(workspace, shampoo_binary, fake_bin):
     record_review(workspace, shampoo_binary, fake_bin, [])
 
 
-@when(parsers.parse('I run "shampoo review" with a finding on policy "{policy_id}"'))
-def when_reviewing(workspace, shampoo_binary, fake_bin, run_result, policy_id):
-    result = run_shampoo(
-        workspace, shampoo_binary, fake_bin, "shampoo review",
-        stdin=findings_input([{"policy": policy_id, "comment": "found"}]),
-    )
+def run_review(workspace, shampoo_binary, fake_bin, run_result, findings: list) -> None:
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo review", stdin=findings_input(findings))
     run_result.update({"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode})
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)"'))
+def when_reviewing(workspace, shampoo_binary, fake_bin, run_result, last_change, policy_id):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [must_finding(last_change, policy_id, "found")])
+
+
+def finding_of(severity: str, last_change: dict) -> dict:
+    if severity == "must":
+        return must_finding(last_change, "functions", "found")
+    return other_finding(severity, "found")
+
+
+@when(parsers.re(r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding without "(?P<field>[^"]+)"'))
+def when_reviewing_without(workspace, shampoo_binary, fake_bin, run_result, last_change, severity, field):
+    finding = finding_of(severity, last_change)
+    del finding[field]
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding with "(?P<field>[^"]+)"'))
+def when_reviewing_with(workspace, shampoo_binary, fake_bin, run_result, last_change, severity, field):
+    finding = {**finding_of(severity, last_change), field: "more prose"}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with a finding of severity "(?P<severity>[^"]+)"'))
+def when_reviewing_severity(workspace, shampoo_binary, fake_bin, run_result, severity):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [{"severity": severity, "fix": "found"}])
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with a nit finding without "(?P<nit_field>[^"]+)" '
+    r'and an imo finding without "(?P<imo_field>[^"]+)"'
+))
+def when_reviewing_two_violations(workspace, shampoo_binary, fake_bin, run_result, nit_field, imo_field):
+    nit = other_finding("nit", "found")
+    imo = other_finding("imo", "found")
+    del nit[nit_field]
+    del imo[imo_field]
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [nit, imo])
 
 
 @then(parsers.parse('the next action has the policies "{policy_ids}"'))
@@ -75,16 +169,44 @@ def then_requirement(run_result, key, value):
     assert got == value, f"got requirement {key} {got!r}"
 
 
-@then(parsers.parse('the next action has the finding "{comment}" on policy "{policy_id}"'))
-def then_finding(run_result, comment, policy_id):
-    got = next_action(run_result).get("findings")
-    assert got == [{"policy": policy_id, "comment": comment}], f"got findings {got!r}"
+@then(parsers.parse('the next action has the severities "{severities}"'))
+def then_severities(run_result, severities):
+    got = [s.get("severity") for s in next_action(run_result).get("severities", [])]
+    assert got == severities.split(", "), f"got severities {got!r}"
+
+
+@then(parsers.parse('the next action has the severity "{severity}" with the fields "{fields}"'))
+def then_severity_fields(run_result, severity, fields):
+    got = [s.get("fields") for s in next_action(run_result).get("severities", []) if s.get("severity") == severity]
+    assert got == [fields.split(", ")], f"got fields {got!r} of {severity}"
+
+
+@then(parsers.re(r'the next action has the must finding "(?P<evidence>[^"]+)" on policy "(?P<policy_id>[^"]+)"'))
+def then_must_finding(run_result, evidence, policy_id):
+    findings = next_action(run_result).get("findings") or []
+    got = [f for f in findings if f.get("severity") == "must" and f.get("policy") == policy_id and f.get("evidence") == evidence]
+    assert len(got) == 1, f"got findings {findings!r}"
+
+
+@then(parsers.re(rf'the next action has the {SEVERITY} finding "(?P<text>[^"]+)" with id (?P<finding_id>\d+)'))
+def then_other_finding(run_result, severity, text, finding_id):
+    findings = next_action(run_result).get("findings") or []
+    got = [f for f in findings if f.get("severity") == severity and text_of(f) == text and f.get("id") == int(finding_id)]
+    assert len(got) == 1, f"got findings {findings!r}"
 
 
 @then("the next action has no findings")
 def then_no_findings(run_result):
     got = next_action(run_result).get("findings")
     assert not got, f"got findings {got!r}"
+
+
+@then("the review is not recorded")
+def then_review_not_recorded(workspace, shampoo_binary, fake_bin, gh_state):
+    (gh_state / "pr.json").unlink(missing_ok=True)
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo next")
+    got = json.loads(result.stdout).get("action")
+    assert got == "review", f"expected the review still to be asked for, got {got!r}: stderr={result.stderr!r}"
 
 
 @given("the commits are made again with the same tree")
