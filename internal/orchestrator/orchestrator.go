@@ -353,7 +353,8 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), NoLateMust: options.NoLateMust, Before: review.ParseChange(before, nil), Since: review.ParseChange(since, nil)})
+	checks := map[bool][]review.Check{true: {review.Late(review.ParseChange(before, nil), review.ParseChange(since, nil))}}[options.NoLateMust]
+	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks})
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}

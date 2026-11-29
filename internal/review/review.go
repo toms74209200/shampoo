@@ -252,13 +252,42 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+type Check func(id int, severity Severity, fields map[string]json.RawMessage) []string
+
+func Late(before, since Change) Check {
+	return func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+		var placed []place
+		_ = json.Unmarshal(fields["at"], &placed)
+		for _, p := range placed {
+			location, err := p.parse()
+			if err != nil {
+				return nil
+			}
+			switch location := location.(type) {
+			case Added:
+				if slices.Contains(since.Added[location.File], location.Line) {
+					return nil
+				}
+			case Removed:
+				if !slices.Contains(before.Removed[location.File], location.Line) {
+					return nil
+				}
+			case Commit:
+				return nil
+			}
+		}
+		if len(placed) == 0 {
+			return nil
+		}
+		return []string{fmt.Sprintf("finding %d is late: it is only at lines the changes since the previous review did not touch, so it was there to find before; findings come all at once", id)}
+	}
+}
+
 type Rules struct {
-	Policies   []policy.Policy
-	MaxLength  int
-	Change     Change
-	NoLateMust bool
-	Before     Change
-	Since      Change
+	Policies  []policy.Policy
+	MaxLength int
+	Change    Change
+	Checks    []Check
 }
 
 func Parse(data []byte, rules Rules) (Findings, error) {
@@ -286,7 +315,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 	for _, s := range Severities {
 		names = append(names, s.Name)
 	}
-	checks := []func(id int, severity Severity, fields map[string]json.RawMessage) []string{
+	checks := []Check{
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			var missing []string
 			for _, field := range severity.Fields {
@@ -374,34 +403,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			return nil
 		},
 	}
-	if rules.NoLateMust {
-		checks = append(checks, func(id int, severity Severity, fields map[string]json.RawMessage) []string {
-			var placed []place
-			_ = json.Unmarshal(fields["at"], &placed)
-			for _, p := range placed {
-				location, err := p.parse()
-				if err != nil {
-					return nil
-				}
-				switch location := location.(type) {
-				case Added:
-					if slices.Contains(rules.Since.Added[location.File], location.Line) {
-						return nil
-					}
-				case Removed:
-					if !slices.Contains(rules.Before.Removed[location.File], location.Line) {
-						return nil
-					}
-				case Commit:
-					return nil
-				}
-			}
-			if len(placed) == 0 {
-				return nil
-			}
-			return []string{fmt.Sprintf("finding %d is late: it is only at lines the changes since the previous review did not touch, so it was there to find before; findings come all at once", id)}
-		})
-	}
+	checks = append(checks, rules.Checks...)
 	var entries []map[string]json.RawMessage
 	var violations []string
 	for i, fields := range *review.Findings {
