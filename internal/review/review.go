@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -113,13 +114,20 @@ type Change struct {
 func ParseChange(patch []byte, commits []string) Change {
 	change := Change{Added: map[string][]int{}, Removed: map[string][]int{}, Commits: commits}
 	var old, new string
+	content := 0
 	for _, line := range strings.Split(string(patch), "\n") {
 		var from, removed, to, added int
+		path := line[min(len(line), 4):]
+		if unquoted, err := strconv.Unquote(path); err == nil {
+			path = unquoted
+		}
 		switch {
+		case content > 0:
+			content--
 		case strings.HasPrefix(line, "--- "):
-			old = strings.TrimPrefix(strings.TrimPrefix(line, "--- "), "a/")
+			old = strings.TrimPrefix(path, "a/")
 		case strings.HasPrefix(line, "+++ "):
-			new = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
+			new = strings.TrimPrefix(path, "b/")
 		case strings.HasPrefix(line, "@@ "):
 			ranges := strings.Fields(line)
 			removed, added = 1, 1
@@ -129,6 +137,7 @@ func ParseChange(patch []byte, commits []string) Change {
 			if _, err := fmt.Sscanf(ranges[2], "+%d,%d", &to, &added); err != nil {
 				_, _ = fmt.Sscanf(ranges[2], "+%d", &to)
 			}
+			content = removed + added
 			for i := range removed {
 				change.Removed[old] = append(change.Removed[old], from+i)
 			}
