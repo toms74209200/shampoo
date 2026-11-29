@@ -4,6 +4,7 @@ package review
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ func TestParse(t *testing.T) {
 		policies    []policy.Policy
 		maxLength   int
 		change      Change
+		checks      []Check
 		data        string
 		want        Findings
 		wantErr     bool
@@ -51,12 +53,14 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a commit of 7 characters in the change then returns the finding", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Commit{SHA: "abc1234"}}, Evidence: text, Fix: text}}},
 		{name: "when Parse with a commit of 6 characters in the change then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc123"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "abc123" is shorter than 7 characters`}},
 		{name: "when Parse with a commit shorter than 7 characters then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "a"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "a" is shorter than 7 characters`}},
+		{name: "when Parse with a supplied check that finds a violation then returns an error naming it", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return []string{"a supplied violation"} }}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`a supplied violation`}},
+		{name: "when Parse with a supplied check that finds nothing then returns the finding", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return nil }}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, want: Findings{Nit{ID: 1, Fix: text}}},
 		{name: "when Parse with no findings field then returns an error", policies: marked, maxLength: 500, data: `{}`, wantErr: true, wantMessage: []string{`no findings`}},
 		{name: "when Parse with invalid JSON then returns an error", policies: marked, maxLength: 500, data: `{`, wantErr: true, wantMessage: []string{`invalid review`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse([]byte(tt.data), tt.policies, tt.maxLength, tt.change)
+			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change, Checks: tt.checks})
 
 			if tt.wantErr && err == nil {
 				t.Errorf("got %#v, want an error with %q", got, tt.wantMessage)
@@ -165,6 +169,33 @@ func TestParseChange(t *testing.T) {
 
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLate(t *testing.T) {
+	tests := []struct {
+		name   string
+		before Change
+		since  Change
+		id     int
+		at     string
+		want   int
+	}{
+		{name: "when Late with a finding only at a line untouched since the previous review then returns a violation", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, at: `[{"file": "main.go", "line": 1}]`, want: 1},
+		{name: "when Late with a finding also at a line changed since the previous review then returns none", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, at: `[{"file": "main.go", "line": 1}, {"file": "main.go", "line": 2}]`, want: 0},
+		{name: "when Late with a finding at a line removed before the previous review then returns a violation", before: Change{Removed: map[string][]int{"README.md": {1}}}, id: 1, at: `[{"file": "README.md", "line": 1, "side": "old"}]`, want: 1},
+		{name: "when Late with a finding at a line removed since the previous review then returns none", id: 1, at: `[{"file": "README.md", "line": 1, "side": "old"}]`, want: 0},
+		{name: "when Late with a finding at a commit then returns none", id: 1, at: `[{"commit": "abc1234"}]`, want: 0},
+		{name: "when Late with a finding at no location then returns none", id: 1, at: `[]`, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Late(tt.before, tt.since)(tt.id, Severity{}, map[string]json.RawMessage{"at": json.RawMessage(tt.at)})
+
+			if len(got) != tt.want {
+				t.Errorf("got %q, want %d violations", got, tt.want)
 			}
 		})
 	}

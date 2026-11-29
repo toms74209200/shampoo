@@ -172,6 +172,28 @@ func TestReviewed(t *testing.T) {
 	}
 }
 
+func TestSpans(t *testing.T) {
+	branch, other, base, reviewed, tree := rand.Text(), rand.Text(), rand.Text(), rand.Text(), rand.Text()
+	tests := []struct {
+		name   string
+		record *Record
+		want   Spans
+	}{
+		{name: "when Spans with a review of the branch then returns from the base to it and from it to the tree", record: &Record{Branch: branch, Tree: reviewed}, want: Spans{Before: Span{From: base, To: reviewed}, Since: Span{From: reviewed, To: tree}}},
+		{name: "when Spans with a review of another branch then returns from the base to the tree", record: &Record{Branch: other, Tree: reviewed}, want: Spans{Before: Span{From: base, To: base}, Since: Span{From: base, To: tree}}},
+		{name: "when Spans with no review then returns from the base to the tree", record: nil, want: Spans{Before: Span{From: base, To: base}, Since: Span{From: base, To: tree}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.record.Spans(branch, base, tree)
+
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolved(t *testing.T) {
 	branch, other, tree := rand.Text(), rand.Text(), rand.Text()
 	tests := []struct {

@@ -332,11 +332,29 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	findings, err := review.Parse(data, policies, options.MaxCommentLength, review.ParseChange(patch, commits))
+	branch, err := repo.Branch()
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	branch, err := repo.Branch()
+	reviewed, err := files.Optional(filepath.Join(repo.GitDir, "shampoo", "review.json"))
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	previous, err := next.ParseRecord(reviewed)
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	spans := previous.Spans(branch, base, tree)
+	before, err := repo.Patch(spans.Before.From, spans.Before.To)
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	since, err := repo.Patch(spans.Since.From, spans.Since.To)
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	checks := map[bool][]review.Check{true: {review.Late(review.ParseChange(before, nil), review.ParseChange(since, nil))}}[options.NoLateMust]
+	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks})
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}

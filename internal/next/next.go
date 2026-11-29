@@ -179,6 +179,24 @@ func ParseRecord(data []byte) (*Record, error) {
 	return &record, nil
 }
 
+type Span struct {
+	From string
+	To   string
+}
+
+type Spans struct {
+	Before Span
+	Since  Span
+}
+
+func (r *Record) Spans(branch, base, tree string) Spans {
+	previous := base
+	if r != nil && r.Branch == branch {
+		previous = r.Tree
+	}
+	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}}
+}
+
 func (r *Record) Resolved(branch string, id int, resolution review.Resolution) (Record, error) {
 	if r == nil || r.Branch != branch {
 		return Record{}, fmt.Errorf("%w: branch %s has no review to resolve", review.ErrInvalid, branch)

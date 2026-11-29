@@ -17,6 +17,7 @@ type Settings struct {
 	ReviewAttempts   int
 	MaxReviews       int
 	MaxCommentLength int
+	NoLateMust       bool
 	Tasks            string
 	MaxWaitMinutes   int
 	Merge            string
@@ -50,7 +51,8 @@ func Parse(data []byte) (Settings, error) {
 				MaxFailedAttempts int            `toml:"max-failed-attempts"`
 				MaxReviews        int            `toml:"max-reviews"`
 				Findings          struct {
-					MaxCommentLength int `toml:"max-comment-length"`
+					MaxCommentLength int  `toml:"max-comment-length"`
+					NoLateMust       bool `toml:"no-late-must"`
 				} `toml:"findings"`
 			} `toml:"review"`
 			WorkflowReview WorkflowReview `toml:"workflow-review"`
@@ -79,6 +81,7 @@ func Parse(data []byte) (Settings, error) {
 	file.StateMachine.Review.MaxFailedAttempts = 2
 	file.StateMachine.Review.MaxReviews = 5
 	file.StateMachine.Review.Findings.MaxCommentLength = 500
+	file.StateMachine.Review.Findings.NoLateMust = true
 	file.Orchestrator.MaxWaitMinutes = 60
 	file.Orchestrator.Merge = "merge"
 	file.TimeBudget.Budget = rule.Count{Violations: 2, Runs: 20}
@@ -139,5 +142,5 @@ func Parse(data []byte) (Settings, error) {
 	if !slices.Contains([]string{"merge", "squash", "rebase"}, file.Orchestrator.Merge) {
 		return Settings{}, fmt.Errorf("%w: merge %q is not merge, squash or rebase", ErrInvalid, file.Orchestrator.Merge)
 	}
-	return Settings{RepairAttempts: file.StateMachine.HarnessRepair.MaxFailedAttempts, ReviewAttempts: file.StateMachine.Review.MaxFailedAttempts, MaxReviews: file.StateMachine.Review.MaxReviews, MaxCommentLength: file.StateMachine.Review.Findings.MaxCommentLength, Tasks: file.Orchestrator.Tasks, MaxWaitMinutes: file.Orchestrator.MaxWaitMinutes, Merge: file.Orchestrator.Merge, Requirements: file.StateMachine.Review.Requirements, MaxSeconds: maxSeconds, TimeBudget: file.TimeBudget.Budget, TimeStop: file.TimeBudget.Stop, FailureBudget: file.WorkflowFailure.Budget, FailureStop: file.WorkflowFailure.Stop, MaxOpen: file.HumanReview.MaxOpen, WorkflowReview: file.StateMachine.WorkflowReview}, nil
+	return Settings{RepairAttempts: file.StateMachine.HarnessRepair.MaxFailedAttempts, ReviewAttempts: file.StateMachine.Review.MaxFailedAttempts, MaxReviews: file.StateMachine.Review.MaxReviews, MaxCommentLength: file.StateMachine.Review.Findings.MaxCommentLength, NoLateMust: file.StateMachine.Review.Findings.NoLateMust, Tasks: file.Orchestrator.Tasks, MaxWaitMinutes: file.Orchestrator.MaxWaitMinutes, Merge: file.Orchestrator.Merge, Requirements: file.StateMachine.Review.Requirements, MaxSeconds: maxSeconds, TimeBudget: file.TimeBudget.Budget, TimeStop: file.TimeBudget.Stop, FailureBudget: file.WorkflowFailure.Budget, FailureStop: file.WorkflowFailure.Stop, MaxOpen: file.HumanReview.MaxOpen, WorkflowReview: file.StateMachine.WorkflowReview}, nil
 }

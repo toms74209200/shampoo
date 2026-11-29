@@ -511,7 +511,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at the latest commit
     Then the exit code is 0
 
-  @skip
   @sha:9e29667b4192
   Scenario: A must finding at a line the changes since the previous review did not touch is rejected as late
     Given a policy "functions" for review
@@ -524,7 +523,6 @@ Feature: Review a task against its policies
     And stderr contains "late"
     And the review is not recorded
 
-  @skip
   @sha:bf89f9550f29
   Scenario: A must finding at a line changed since the previous review is recorded
     Given a policy "functions" for review
@@ -535,7 +533,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 2 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:43f10788b56d
   Scenario: A must finding at a late line and a line changed since the previous review is recorded
     Given a policy "functions" for review
@@ -546,7 +543,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at lines 1 and 2 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:0ed9c863c63b
   Scenario: A must finding at a removed line the changes since the previous review did not touch is rejected as late
     Given a policy "functions" for review
@@ -559,7 +555,6 @@ Feature: Review a task against its policies
     Then the exit code is 2
     And stderr contains "late"
 
-  @skip
   @sha:d5efe07456fa
   Scenario: A must finding at a commit is not rejected as late
     Given a policy "functions" for review
@@ -571,7 +566,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at the latest commit
     Then the exit code is 0
 
-  @skip
   @sha:2e6dabf4f9ec
   Scenario: Without rejecting late must findings, a late must finding is recorded
     Given a policy "functions" for review
