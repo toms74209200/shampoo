@@ -185,14 +185,17 @@ def given_removed_line(workspace, line, path):
     file.write_text("".join(lines))
 
 
-@when(parsers.parse('I run "shampoo review" with a nit finding of {count:d} characters'))
-def when_reviewing_long_nit(workspace, shampoo_binary, fake_bin, run_result, count):
-    run_review(workspace, shampoo_binary, fake_bin, run_result, [other_finding("nit", "".join(secrets.choice(string.ascii_letters) for _ in range(count)))])
+def text_of_length(count: int) -> str:
+    return "".join(secrets.choice(string.ascii_letters) for _ in range(count))
 
 
-@when(parsers.parse('I run "shampoo review" with a task finding with a case of {count:d} characters'))
-def when_reviewing_long_case(workspace, shampoo_binary, fake_bin, run_result, count):
-    finding = {**other_finding("task", secrets.token_hex(8)), "cases": ["".join(secrets.choice(string.ascii_letters) for _ in range(count))]}
+@when(parsers.re(
+    r'I run "shampoo review" with an? (?P<severity>must|task|imo|nit) finding '
+    r'whose "(?P<field>[^"]+)" has (?P<count>\d+) characters'
+))
+def when_reviewing_text_of_length(workspace, shampoo_binary, fake_bin, run_result, last_change, severity, field, count):
+    text = text_of_length(int(count))
+    finding = {**finding_of(severity, last_change), field: [text] if field == "cases" else text}
     run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
 
 

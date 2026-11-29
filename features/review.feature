@@ -418,39 +418,49 @@ Feature: Review a task against its policies
     And stdout is empty
 
   @skip
-  Scenario: A text of a finding longer than the limit is rejected
+  Scenario Outline: A text of a finding longer than the limit is rejected
     Given a policy "functions" for review
     And settings limiting the text of a finding to 10 characters
     And "shampoo guard task" has passed
-    When I run "shampoo review" with a nit finding of 11 characters
+    When I run "shampoo review" with a <severity> finding whose "<field>" has 11 characters
     Then the exit code is 2
-    And stderr contains "fix"
+    And stderr contains "<field>"
     And the review is not recorded
 
+    Examples:
+      | severity | field       |
+      | must     | evidence    |
+      | must     | fix         |
+      | task     | title       |
+      | task     | cases       |
+      | imo      | alternative |
+      | imo      | tradeoff    |
+      | nit      | fix         |
+
   @skip
-  Scenario: A text of a finding within the limit is recorded
+  Scenario Outline: A text of a finding within the limit is recorded
     Given a policy "functions" for review
     And settings limiting the text of a finding to 10 characters
     And "shampoo guard task" has passed
-    When I run "shampoo review" with a nit finding of 10 characters
+    When I run "shampoo review" with a <severity> finding whose "<field>" has 10 characters
     Then the exit code is 0
 
-  @skip
-  Scenario: A case of a finding longer than the limit is rejected
-    Given a policy "functions" for review
-    And settings limiting the text of a finding to 10 characters
-    And "shampoo guard task" has passed
-    When I run "shampoo review" with a task finding with a case of 11 characters
-    Then the exit code is 2
-    And stderr contains "cases"
+    Examples:
+      | severity | field |
+      | nit      | fix   |
+      | task     | cases |
 
   @skip
-  Scenario: A text of a finding longer than 500 characters is rejected by default
+  Scenario Outline: A text of a finding is limited to 500 characters by default
     Given a policy "functions" for review
     And "shampoo guard task" has passed
-    When I run "shampoo review" with a nit finding of 501 characters
-    Then the exit code is 2
-    And stderr contains "fix"
+    When I run "shampoo review" with a nit finding whose "fix" has <count> characters
+    Then the exit code is <code>
+
+    Examples:
+      | count | code |
+      | 500   | 0    |
+      | 501   | 2    |
 
   @skip
   Scenario: A limit of no characters on the text of a finding is a workflow failure
