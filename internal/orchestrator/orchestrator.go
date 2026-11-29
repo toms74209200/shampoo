@@ -56,7 +56,7 @@ func Next(dir string) (next.Action, error) {
 		return next.Action{}, err
 	}
 	_, missing := os.Stat(filepath.Join(repo.Root, options.Tasks))
-	state := next.Observation{Source: options.Tasks, SourceFound: missing == nil, Branch: branch, Default: branch == defaultBranch, Verdict: verdict, MaxOpen: options.MaxOpen, Requirements: options.Requirements, Severities: review.InUse(options.Severities)}
+	state := next.Observation{Source: options.Tasks, SourceFound: missing == nil, Branch: branch, Default: branch == defaultBranch, Verdict: verdict, MaxOpen: options.MaxOpen, Requirements: options.Requirements, Severities: options.Severities}
 	gh := func(args ...string) ([]byte, error) {
 		cmd := exec.Command("gh", args...)
 		cmd.Dir = repo.Root
@@ -354,7 +354,7 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 		return rule.WorkflowFailure, "", err
 	}
 	checks := map[bool][]review.Check{true: {review.Late(review.ParseChange(before, nil), review.ParseChange(since, nil))}}[options.NoLateMust]
-	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks, Severities: review.InUse(options.Severities)})
+	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks, Severities: options.Severities})
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
