@@ -577,7 +577,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:3865826612b5
   Scenario: The review is told only the severities in use
     Given a policy "functions" for review
@@ -588,7 +587,6 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has the severities "must, nit"
 
-  @skip
   @sha:1cbe75f9cb8f
   Scenario: A finding of a severity not in use is rejected
     Given a policy "functions" for review
@@ -599,7 +597,6 @@ Feature: Review a task against its policies
     And stderr contains "imo"
     And the review is not recorded
 
-  @skip
   @sha:8bb75415d9ad
   Scenario: Severities in use without must are a workflow failure
     Given a policy "functions" for review
