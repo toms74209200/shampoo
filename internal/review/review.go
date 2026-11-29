@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -33,7 +34,60 @@ type Location struct {
 	BodyLine int    `json:"body-line,omitempty"`
 }
 
-type Finding struct {
+type Resolution string
+
+const (
+	Unresolved Resolution = ""
+	Accepted   Resolution = "accepted"
+	Declined   Resolution = "declined"
+)
+
+func ParseResolution(s string) (Resolution, error) {
+	if s != string(Accepted) && s != string(Declined) {
+		return Unresolved, fmt.Errorf("%w: resolution %q is not accepted or declined", ErrInvalid, s)
+	}
+	return Resolution(s), nil
+}
+
+//sumtype:decl
+type Finding interface{ finding() }
+
+type Must struct {
+	ID       int
+	Policy   string
+	At       []Location
+	Evidence string
+	Fix      string
+}
+
+type Task struct {
+	ID         int
+	Title      string
+	Cases      []string
+	Resolution Resolution
+}
+
+type Imo struct {
+	ID          int
+	Alternative string
+	Tradeoff    string
+	Resolution  Resolution
+}
+
+type Nit struct {
+	ID         int
+	Fix        string
+	Resolution Resolution
+}
+
+func (Must) finding() {}
+func (Task) finding() {}
+func (Imo) finding()  {}
+func (Nit) finding()  {}
+
+type Findings []Finding
+
+type entry struct {
 	ID          int        `json:"id"`
 	Severity    string     `json:"severity"`
 	Policy      string     `json:"policy,omitempty"`
@@ -44,24 +98,54 @@ type Finding struct {
 	Cases       []string   `json:"cases,omitempty"`
 	Alternative string     `json:"alternative,omitempty"`
 	Tradeoff    string     `json:"tradeoff,omitempty"`
-	Resolution  string     `json:"resolution,omitempty"`
+	Resolution  Resolution `json:"resolution,omitempty"`
 }
 
-type Resolution string
-
-const (
-	Accepted Resolution = "accepted"
-	Declined Resolution = "declined"
-)
-
-func ParseResolution(s string) (Resolution, error) {
-	if s != string(Accepted) && s != string(Declined) {
-		return "", fmt.Errorf("%w: resolution %q is not accepted or declined", ErrInvalid, s)
+func (f Findings) MarshalJSON() ([]byte, error) {
+	entries := []entry{}
+	for _, finding := range f {
+		switch finding := finding.(type) {
+		case Must:
+			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: finding.At, Evidence: finding.Evidence, Fix: finding.Fix})
+		case Task:
+			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
+		case Imo:
+			entries = append(entries, entry{ID: finding.ID, Severity: "imo", Alternative: finding.Alternative, Tradeoff: finding.Tradeoff, Resolution: finding.Resolution})
+		case Nit:
+			entries = append(entries, entry{ID: finding.ID, Severity: "nit", Fix: finding.Fix, Resolution: finding.Resolution})
+		}
 	}
-	return Resolution(s), nil
+	return json.Marshal(entries)
 }
 
-func Parse(data []byte, policies []policy.Policy) ([]Finding, error) {
+func (f *Findings) UnmarshalJSON(data []byte) error {
+	var entries []entry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return err
+	}
+	cases := map[string]func(entry) Finding{
+		"must": func(e entry) Finding {
+			return Must{ID: e.ID, Policy: e.Policy, At: e.At, Evidence: e.Evidence, Fix: e.Fix}
+		},
+		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
+		"imo": func(e entry) Finding {
+			return Imo{ID: e.ID, Alternative: e.Alternative, Tradeoff: e.Tradeoff, Resolution: e.Resolution}
+		},
+		"nit": func(e entry) Finding { return Nit{ID: e.ID, Fix: e.Fix, Resolution: e.Resolution} },
+	}
+	findings := Findings{}
+	for _, e := range entries {
+		build, ok := cases[e.Severity]
+		if !ok {
+			return fmt.Errorf("%w: finding %d has severity %q", ErrInvalid, e.ID, e.Severity)
+		}
+		findings = append(findings, build(e))
+	}
+	*f = findings
+	return nil
+}
+
+func Parse(data []byte, policies []policy.Policy) (Findings, error) {
 	var review struct {
 		Findings *[]map[string]json.RawMessage `json:"findings"`
 	}
@@ -85,56 +169,78 @@ func Parse(data []byte, policies []policy.Policy) ([]Finding, error) {
 	for _, s := range Severities {
 		names = append(names, s.Name)
 	}
-	findings := []Finding{}
+	checks := []func(id int, severity Severity, fields map[string]json.RawMessage) []string{
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var missing []string
+			for _, field := range severity.Fields {
+				if value := bytes.TrimSpace(fields[field]); len(value) == 0 || slices.Contains([]string{`""`, `[]`, `null`}, string(value)) {
+					missing = append(missing, fmt.Sprintf("finding %d of severity %s has no %s; it has %s", id, severity.Name, field, strings.Join(severity.Fields, ", ")))
+				}
+			}
+			return missing
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var extra []string
+			for field := range fields {
+				if field != "severity" && !slices.Contains(severity.Fields, field) {
+					extra = append(extra, fmt.Sprintf("finding %d of severity %s has %s, which is not one of its fields %s", id, severity.Name, field, strings.Join(severity.Fields, ", ")))
+				}
+			}
+			return extra
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var named string
+			if json.Unmarshal(fields["policy"], &named) != nil || named == "" {
+				return nil
+			}
+			exists := slices.ContainsFunc(policies, func(p policy.Policy) bool { return p.ID == named })
+			switch {
+			case !exists:
+				return []string{fmt.Sprintf("finding %d: policy %q does not exist; %s", id, named, known)}
+			case !slices.Contains(marked, named):
+				return []string{fmt.Sprintf("finding %d: policy %q is not marked for review; %s", id, named, known)}
+			}
+			return nil
+		},
+		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			encoded, err := json.Marshal(fields)
+			if err == nil {
+				err = json.Unmarshal(encoded, &entry{})
+			}
+			if err != nil {
+				return []string{fmt.Sprintf("finding %d of severity %s: %v", id, severity.Name, err)}
+			}
+			return nil
+		},
+	}
+	var entries []map[string]json.RawMessage
 	var violations []string
 	for i, fields := range *review.Findings {
 		id := i + 1
 		var name string
-		if err := json.Unmarshal(fields["severity"], &name); err != nil || name == "" {
-			violations = append(violations, fmt.Sprintf("finding %d has no severity; the severities are %s", id, strings.Join(names, ", ")))
-			continue
-		}
+		_ = json.Unmarshal(fields["severity"], &name)
 		at := slices.IndexFunc(Severities, func(s Severity) bool { return s.Name == name })
 		if at < 0 {
 			violations = append(violations, fmt.Sprintf("finding %d has severity %q, which is not one of %s", id, name, strings.Join(names, ", ")))
 			continue
 		}
-		severity := Severities[at]
-		found := len(violations)
-		for _, field := range severity.Fields {
-			value := bytes.TrimSpace(fields[field])
-			if len(value) == 0 || slices.Contains([]string{`""`, `[]`, `null`}, string(value)) {
-				violations = append(violations, fmt.Sprintf("finding %d of severity %s has no %s; it has %s", id, name, field, strings.Join(severity.Fields, ", ")))
-			}
+		for _, check := range checks {
+			violations = append(violations, check(id, Severities[at], fields)...)
 		}
-		for field := range fields {
-			if field != "severity" && !slices.Contains(severity.Fields, field) {
-				violations = append(violations, fmt.Sprintf("finding %d of severity %s has %s, which is not one of its fields %s", id, name, field, strings.Join(severity.Fields, ", ")))
-			}
-		}
-		encoded, err := json.Marshal(fields)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		finding := Finding{ID: id}
-		if err := json.Unmarshal(encoded, &finding); err != nil {
-			violations = append(violations, fmt.Sprintf("finding %d of severity %s: %v", id, name, err))
-			continue
-		}
-		exists := slices.ContainsFunc(policies, func(p policy.Policy) bool { return p.ID == finding.Policy })
-		switch {
-		case name != "must" || finding.Policy == "":
-		case !exists:
-			violations = append(violations, fmt.Sprintf("finding %d: policy %q does not exist; %s", id, finding.Policy, known))
-		case !slices.Contains(marked, finding.Policy):
-			violations = append(violations, fmt.Sprintf("finding %d: policy %q is not marked for review; %s", id, finding.Policy, known))
-		}
-		if len(violations) == found {
-			findings = append(findings, finding)
-		}
+		identified := maps.Clone(fields)
+		identified["id"] = json.RawMessage(fmt.Sprint(id))
+		entries = append(entries, identified)
 	}
 	if len(violations) > 0 {
 		return nil, fmt.Errorf("%w:\n- %s", ErrInvalid, strings.Join(violations, "\n- "))
+	}
+	encoded, err := json.Marshal(entries)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	findings := Findings{}
+	if err := json.Unmarshal(encoded, &findings); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	return findings, nil
 }

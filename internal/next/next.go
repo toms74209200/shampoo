@@ -34,10 +34,10 @@ type Observation struct {
 }
 
 type Record struct {
-	Branch   string           `json:"branch"`
-	Tree     string           `json:"tree"`
-	Commit   string           `json:"commit,omitempty"`
-	Findings []review.Finding `json:"findings"`
+	Branch   string          `json:"branch"`
+	Tree     string          `json:"tree"`
+	Commit   string          `json:"commit,omitempty"`
+	Findings review.Findings `json:"findings"`
 }
 
 type PullRequest struct {
@@ -93,7 +93,7 @@ type Escalating struct {
 
 type Editing struct {
 	Branch   string
-	Findings []review.Finding
+	Findings review.Findings
 }
 
 type Repairing struct {
@@ -156,7 +156,7 @@ type Action struct {
 	Policies     []string          `json:"policies,omitempty"`
 	Requirements map[string]any    `json:"requirements,omitempty"`
 	Severities   []review.Severity `json:"severities,omitempty"`
-	Findings     []review.Finding  `json:"findings,omitempty"`
+	Findings     review.Findings   `json:"findings,omitempty"`
 	Questions    []string          `json:"questions,omitempty"`
 	Asked        []string          `json:"asked,omitempty"`
 	Repaired     []string          `json:"repaired,omitempty"`
@@ -186,14 +186,30 @@ func (r *Record) Resolved(branch string, id int, resolution review.Resolution) (
 	resolved := *r
 	resolved.Findings = slices.Clone(r.Findings)
 	for i, finding := range resolved.Findings {
-		if finding.ID != id {
-			continue
+		switch finding := finding.(type) {
+		case review.Must:
+			if finding.ID == id {
+				return Record{}, fmt.Errorf("%w: finding %d is a must finding, settled by another review rather than resolved", review.ErrInvalid, id)
+			}
+		case review.Task:
+			if finding.ID == id {
+				finding.Resolution = resolution
+				resolved.Findings[i] = finding
+				return resolved, nil
+			}
+		case review.Imo:
+			if finding.ID == id {
+				finding.Resolution = resolution
+				resolved.Findings[i] = finding
+				return resolved, nil
+			}
+		case review.Nit:
+			if finding.ID == id {
+				finding.Resolution = resolution
+				resolved.Findings[i] = finding
+				return resolved, nil
+			}
 		}
-		if finding.Severity == "must" {
-			return Record{}, fmt.Errorf("%w: finding %d is a must finding, settled by another review rather than resolved", review.ErrInvalid, id)
-		}
-		resolved.Findings[i].Resolution = string(resolution)
-		return resolved, nil
 	}
 	return Record{}, fmt.Errorf("%w: the latest review of branch %s has no finding %d", review.ErrInvalid, branch, id)
 }
@@ -229,16 +245,23 @@ func Parse(o Observation) Observed {
 			}
 		}
 		mine := o.Record != nil && o.Record.Branch == o.Branch
-		var recorded, musts, open []review.Finding
+		var recorded, musts, open review.Findings
 		if mine {
 			recorded = o.Record.Findings
 		}
 		for _, finding := range recorded {
-			switch {
-			case finding.Severity == "must":
+			resolution := review.Unresolved
+			switch finding := finding.(type) {
+			case review.Must:
 				musts = append(musts, finding)
-				open = append(open, finding)
-			case finding.Resolution == "":
+			case review.Task:
+				resolution = finding.Resolution
+			case review.Imo:
+				resolution = finding.Resolution
+			case review.Nit:
+				resolution = finding.Resolution
+			}
+			if resolution == review.Unresolved {
 				open = append(open, finding)
 			}
 		}
@@ -281,15 +304,19 @@ func Parse(o Observation) Observed {
 	return Passed{Branch: o.Branch}
 }
 
-func Converged(branch string, findings []review.Finding, c budget.Convergence) (State, rule.Outcome) {
+func Converged(branch string, findings review.Findings, c budget.Convergence) (State, rule.Outcome) {
 	switch c.(type) {
 	case budget.Exhausted:
 		return Handed{Branch: branch}, rule.Handed
 	case budget.Diverging:
 		var policies []string
 		for _, finding := range findings {
-			if finding.Severity == "must" && !slices.Contains(policies, finding.Policy) {
-				policies = append(policies, finding.Policy)
+			switch finding := finding.(type) {
+			case review.Must:
+				if !slices.Contains(policies, finding.Policy) {
+					policies = append(policies, finding.Policy)
+				}
+			case review.Task, review.Imo, review.Nit:
 			}
 		}
 		return Repairing{Branch: branch, Policies: policies}, rule.Exceeded
@@ -298,7 +325,7 @@ func Converged(branch string, findings []review.Finding, c budget.Convergence) (
 	return Editing{Branch: branch, Findings: findings}, rule.Pass
 }
 
-func Reviewed(branch string, findings []review.Finding, c budget.Convergence) (rule.Outcome, string, error) {
+func Reviewed(branch string, findings review.Findings, c budget.Convergence) (rule.Outcome, string, error) {
 	state, outcome := Converged(branch, findings, c)
 	if outcome == rule.Pass {
 		return outcome, "", nil
