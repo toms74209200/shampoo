@@ -19,6 +19,9 @@ func TestParse(t *testing.T) {
 		policies    []policy.Policy
 		maxLength   int
 		change      Change
+		noLateMust  bool
+		before      Change
+		since       Change
 		data        string
 		want        Findings
 		wantErr     bool
@@ -51,12 +54,18 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a commit of 7 characters in the change then returns the finding", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Commit{SHA: "abc1234"}}, Evidence: text, Fix: text}}},
 		{name: "when Parse with a commit of 6 characters in the change then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc123"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "abc123" is shorter than 7 characters`}},
 		{name: "when Parse with a commit shorter than 7 characters then returns an error", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "a"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`commit "a" is shorter than 7 characters`}},
+		{name: "when Parse with a must finding only at a line untouched since the previous review then returns an error saying it is late", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {1, 2}}}, noLateMust: true, since: Change{Added: map[string][]int{"main.go": {2}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 1}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is late`}},
+		{name: "when Parse with a must finding also at a line changed since the previous review then returns it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {1, 2}}}, noLateMust: true, since: Change{Added: map[string][]int{"main.go": {2}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 1}, {"file": "main.go", "line": 2}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 1}, Added{File: "main.go", Line: 2}}, Evidence: text, Fix: text}}},
+		{name: "when Parse with a must finding at a line removed before the previous review then returns an error saying it is late", policies: marked, maxLength: 500, change: Change{Removed: map[string][]int{"README.md": {1}}}, noLateMust: true, before: Change{Removed: map[string][]int{"README.md": {1}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "README.md", "line": 1, "side": "old"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 is late`}},
+		{name: "when Parse with a must finding at a line removed since the previous review then returns it", policies: marked, maxLength: 500, change: Change{Removed: map[string][]int{"README.md": {1}}}, noLateMust: true, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "README.md", "line": 1, "side": "old"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Removed{File: "README.md", Line: 1}}, Evidence: text, Fix: text}}},
+		{name: "when Parse with a must finding at a commit then returns it however late", policies: marked, maxLength: 500, change: Change{Commits: []string{"abc1234567"}}, noLateMust: true, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"commit": "abc1234"}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Commit{SHA: "abc1234"}}, Evidence: text, Fix: text}}},
+		{name: "when Parse with a late must finding and late findings allowed then returns it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {1}}}, noLateMust: false, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 1}], "evidence": "` + text + `", "fix": "` + text + `"}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 1}}, Evidence: text, Fix: text}}},
 		{name: "when Parse with no findings field then returns an error", policies: marked, maxLength: 500, data: `{}`, wantErr: true, wantMessage: []string{`no findings`}},
 		{name: "when Parse with invalid JSON then returns an error", policies: marked, maxLength: 500, data: `{`, wantErr: true, wantMessage: []string{`invalid review`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse([]byte(tt.data), tt.policies, tt.maxLength, tt.change)
+			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change, NoLateMust: tt.noLateMust, Before: tt.before, Since: tt.since})
 
 			if tt.wantErr && err == nil {
 				t.Errorf("got %#v, want an error with %q", got, tt.wantMessage)

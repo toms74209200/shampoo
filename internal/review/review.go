@@ -252,7 +252,17 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func Parse(data []byte, policies []policy.Policy, maxLength int, change Change) (Findings, error) {
+type Rules struct {
+	Policies   []policy.Policy
+	MaxLength  int
+	Change     Change
+	NoLateMust bool
+	Before     Change
+	Since      Change
+}
+
+func Parse(data []byte, rules Rules) (Findings, error) {
+	policies, maxLength, change := rules.Policies, rules.MaxLength, rules.Change
 	var review struct {
 		Findings *[]map[string]json.RawMessage `json:"findings"`
 	}
@@ -363,6 +373,34 @@ func Parse(data []byte, policies []policy.Policy, maxLength int, change Change) 
 			}
 			return nil
 		},
+	}
+	if rules.NoLateMust {
+		checks = append(checks, func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+			var placed []place
+			_ = json.Unmarshal(fields["at"], &placed)
+			for _, p := range placed {
+				location, err := p.parse()
+				if err != nil {
+					return nil
+				}
+				switch location := location.(type) {
+				case Added:
+					if slices.Contains(rules.Since.Added[location.File], location.Line) {
+						return nil
+					}
+				case Removed:
+					if !slices.Contains(rules.Before.Removed[location.File], location.Line) {
+						return nil
+					}
+				case Commit:
+					return nil
+				}
+			}
+			if len(placed) == 0 {
+				return nil
+			}
+			return []string{fmt.Sprintf("finding %d is late: it is only at lines the changes since the previous review did not touch, so it was there to find before; findings come all at once", id)}
+		})
 	}
 	var entries []map[string]json.RawMessage
 	var violations []string
