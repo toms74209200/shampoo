@@ -220,7 +220,11 @@ func Parse(data []byte, policies []policy.Policy) (Findings, error) {
 		var name string
 		_ = json.Unmarshal(fields["severity"], &name)
 		at := slices.IndexFunc(Severities, func(s Severity) bool { return s.Name == name })
-		if at < 0 {
+		switch {
+		case name == "":
+			violations = append(violations, fmt.Sprintf("finding %d has no severity; the severities are %s", id, strings.Join(names, ", ")))
+			continue
+		case at < 0:
 			violations = append(violations, fmt.Sprintf("finding %d has severity %q, which is not one of %s", id, name, strings.Join(names, ", ")))
 			continue
 		}
