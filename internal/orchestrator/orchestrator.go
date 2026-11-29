@@ -339,15 +339,11 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	var found []string
-	for _, finding := range findings {
-		found = append(found, finding.Policy)
-	}
 	run := rand.Text()
 	limit := budget.Reviews{Attempts: options.ReviewAttempts, Max: options.MaxReviews}
 	var lines []budget.Line
 	err = files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
-		for _, line := range budget.Reviewed(ledger, run, branch, found, limit) {
+		for _, line := range budget.Reviewed(ledger, run, branch, findings, limit) {
 			encoded, err := json.Marshal(line)
 			if err != nil {
 				return nil, err
@@ -361,6 +357,28 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 		return rule.WorkflowFailure, "", err
 	}
 	return next.Reviewed(branch, findings, budget.Converge(lines, branch, limit, options.RepairAttempts))
+}
+
+func Resolve(dir string, id int, resolution review.Resolution) error {
+	repo, err := git.Open(dir)
+	if err != nil {
+		return err
+	}
+	branch, err := repo.Branch()
+	if err != nil {
+		return err
+	}
+	return files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
+		record, err := next.ParseRecord(data)
+		if err != nil {
+			return nil, err
+		}
+		resolved, err := record.Resolved(branch, id, resolution)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(resolved)
+	})
 }
 
 type Setup struct {

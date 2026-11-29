@@ -149,17 +149,18 @@ func (Stalled) observed()    {}
 func (Passed) observed()     {}
 
 type Action struct {
-	Action       string           `json:"action"`
-	Source       string           `json:"source,omitempty"`
-	Branch       string           `json:"branch,omitempty"`
-	Failures     []Failure        `json:"failures,omitempty"`
-	Policies     []string         `json:"policies,omitempty"`
-	Requirements map[string]any   `json:"requirements,omitempty"`
-	Findings     []review.Finding `json:"findings,omitempty"`
-	Questions    []string         `json:"questions,omitempty"`
-	Asked        []string         `json:"asked,omitempty"`
-	Repaired     []string         `json:"repaired,omitempty"`
-	Costly       []string         `json:"costly,omitempty"`
+	Action       string            `json:"action"`
+	Source       string            `json:"source,omitempty"`
+	Branch       string            `json:"branch,omitempty"`
+	Failures     []Failure         `json:"failures,omitempty"`
+	Policies     []string          `json:"policies,omitempty"`
+	Requirements map[string]any    `json:"requirements,omitempty"`
+	Severities   []review.Severity `json:"severities,omitempty"`
+	Findings     []review.Finding  `json:"findings,omitempty"`
+	Questions    []string          `json:"questions,omitempty"`
+	Asked        []string          `json:"asked,omitempty"`
+	Repaired     []string          `json:"repaired,omitempty"`
+	Costly       []string          `json:"costly,omitempty"`
 }
 
 type Failure struct {
@@ -176,6 +177,25 @@ func ParseRecord(data []byte) (*Record, error) {
 		return nil, fmt.Errorf("review record: %w", err)
 	}
 	return &record, nil
+}
+
+func (r *Record) Resolved(branch string, id int, resolution review.Resolution) (Record, error) {
+	if r == nil || r.Branch != branch {
+		return Record{}, fmt.Errorf("%w: branch %s has no review to resolve", review.ErrInvalid, branch)
+	}
+	resolved := *r
+	resolved.Findings = slices.Clone(r.Findings)
+	for i, finding := range resolved.Findings {
+		if finding.ID != id {
+			continue
+		}
+		if finding.Severity == "must" {
+			return Record{}, fmt.Errorf("%w: finding %d is a must finding, settled by another review rather than resolved", review.ErrInvalid, id)
+		}
+		resolved.Findings[i].Resolution = string(resolution)
+		return resolved, nil
+	}
+	return Record{}, fmt.Errorf("%w: the latest review of branch %s has no finding %d", review.ErrInvalid, branch, id)
 }
 
 func Parse(o Observation) Observed {
@@ -209,13 +229,28 @@ func Parse(o Observation) Observed {
 			}
 		}
 		mine := o.Record != nil && o.Record.Branch == o.Branch
-		found := mine && len(o.Record.Findings) > 0
+		var recorded, musts, open []review.Finding
+		if mine {
+			recorded = o.Record.Findings
+		}
+		for _, finding := range recorded {
+			switch {
+			case finding.Severity == "must":
+				musts = append(musts, finding)
+				open = append(open, finding)
+			case finding.Resolution == "":
+				open = append(open, finding)
+			}
+		}
+		changed := mine && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head)
 		switch {
-		case !mine && len(marked) > 0, found && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head):
+		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && changed:
 			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements}}
-		case found:
-			state, _ := Converged(o.Branch, o.Record.Findings, o.Convergence)
+		case len(musts) > 0:
+			state, _ := Converged(o.Branch, open, o.Convergence)
 			return Settled{State: state}
+		case len(open) > 0:
+			return Settled{State: Editing{Branch: o.Branch, Findings: open}}
 		}
 		return Settled{State: Ready{Branch: o.Branch}}
 	}
@@ -253,7 +288,7 @@ func Converged(branch string, findings []review.Finding, c budget.Convergence) (
 	case budget.Diverging:
 		var policies []string
 		for _, finding := range findings {
-			if !slices.Contains(policies, finding.Policy) {
+			if finding.Severity == "must" && !slices.Contains(policies, finding.Policy) {
 				policies = append(policies, finding.Policy)
 			}
 		}
@@ -319,7 +354,7 @@ func Decide(s State) Action {
 	case Handed:
 		return Action{Action: "hand-to-human", Branch: s.Branch}
 	case Done:
-		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements}
+		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: review.Severities}
 	case Ready:
 		return Action{Action: "open-pr", Branch: s.Branch}
 	case Failing:

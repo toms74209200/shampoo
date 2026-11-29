@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
 
@@ -20,6 +21,11 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with guard and task then returns guarding task", args: []string{"guard", "task"}, want: Guard{Transition: rule.Transition("task")}},
 		{name: "when Parse with next then returns next", args: []string{"next"}, want: Next{}},
 		{name: "when Parse with review then returns review", args: []string{"review"}, want: Review{}},
+		{name: "when Parse with review, resolve, an id and accepted then returns resolving the finding", args: []string{"review", "--resolve", "2", "accepted"}, want: Resolve{ID: 2, Resolution: review.Resolution("accepted")}},
+		{name: "when Parse with review, resolve, an id and declined then returns resolving the finding", args: []string{"review", "--resolve", "1", "declined"}, want: Resolve{ID: 1, Resolution: review.Resolution("declined")}},
+		{name: "when Parse with review, resolve and an id that is not a number then returns an error", args: []string{"review", "--resolve", "two", "accepted"}, wantErr: true},
+		{name: "when Parse with review, resolve and an unknown resolution then returns an error", args: []string{"review", "--resolve", "2", "ignored"}, wantErr: true},
+		{name: "when Parse with review, resolve and no resolution then returns an error", args: []string{"review", "--resolve", "2"}, wantErr: true},
 		{name: "when Parse with policies then returns policies", args: []string{"policies"}, want: Policies{}},
 		{name: "when Parse with ask then returns ask", args: []string{"ask"}, want: Ask{}},
 		{name: "when Parse with init then returns init", args: []string{"init"}, want: Init{}},

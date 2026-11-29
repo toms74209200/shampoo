@@ -42,7 +42,6 @@ Feature: Review a task against its policies
     And the next action has "branch" "task-a"
     And the next action has the policies "functions"
 
-  @skip
   @sha:f20abb47bd28
   Scenario: The review is told the severities of findings and their fields
     Given a policy "functions" for review
@@ -66,7 +65,6 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has the requirement "model" "claude-opus-5-5"
 
-  @skip
   @sha:54aa1d251b95
   Scenario: A review with a must finding sends the task back with it
     Given a policy "functions" for review
@@ -88,7 +86,6 @@ Feature: Review a task against its policies
     Then the next action is "open-pr"
     And the next action has no findings
 
-  @skip
   @sha:5662284692ed
   Scenario: A task changed after a review with a must finding is reviewed again
     Given a policy "functions" for review
@@ -111,7 +108,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "open-pr"
 
-  @skip
   @sha:4675c3c716c2
   Scenario Outline: A finding other than must goes on to its resolution
     Given a policy "functions" for review
@@ -128,7 +124,6 @@ Feature: Review a task against its policies
       | imo      | a table instead of a switch  |
       | nit      | a typo in the help           |
 
-  @skip
   @sha:caf71ef8b860
   Scenario Outline: A resolved finding other than must lets the task open a pull request
     Given a policy "functions" for review
@@ -144,7 +139,6 @@ Feature: Review a task against its policies
       | accepted   |
       | declined   |
 
-  @skip
   @sha:7bb96db5e266
   Scenario: A task changed after a review without must findings is not reviewed again
     Given a policy "functions" for review
@@ -157,7 +151,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "open-pr"
 
-  @skip
   @sha:cf475d79075d
   Scenario: A task changed with a finding unresolved is not reviewed again
     Given a policy "functions" for review
@@ -170,7 +163,6 @@ Feature: Review a task against its policies
     Then the next action is "continue"
     And the next action has the nit finding "a typo in the help" with id 2
 
-  @skip
   @sha:8df902819b08
   Scenario: A task changed with every other finding resolved is reviewed again
     Given a policy "functions" for review
@@ -183,7 +175,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "review"
 
-  @skip
   @sha:a8ba8ff12549
   Scenario: Findings that drop from one review to the next keep the task going
     Given a policy "functions" for review
@@ -197,7 +188,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "continue"
 
-  @skip
   @sha:151b32124af1
   Scenario: Findings that do not drop repair the harness
     Given a policy "functions" for review
@@ -213,7 +203,6 @@ Feature: Review a task against its policies
     And the next action has "branch" "task-a"
     And the next action has the policies "functions"
 
-  @skip
   @sha:20f6e5c0b4b9
   Scenario: Findings other than must do not count against convergence
     Given a policy "functions" for review
@@ -241,7 +230,6 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has "branch" "task-b"
 
-  @skip
   @sha:59d7e59957dc
   Scenario: A finding on a policy not marked for review is a workflow failure
     Given a policy "layout"
@@ -250,7 +238,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "layout"
     Then the exit code is 2
 
-  @skip
   @sha:225c03f6d9be
   Scenario Outline: A finding without a field of its severity is rejected
     Given a policy "functions" for review
@@ -272,7 +259,6 @@ Feature: Review a task against its policies
       | imo      | tradeoff    |
       | nit      | fix         |
 
-  @skip
   @sha:b127e22a3eb7
   Scenario: A finding with a field not of its severity is rejected
     Given a policy "functions" for review
@@ -282,7 +268,6 @@ Feature: Review a task against its policies
     And stderr contains "comment"
     And the review is not recorded
 
-  @skip
   @sha:6ce834b19d10
   Scenario: A finding of an unknown severity is rejected
     Given a policy "functions" for review
@@ -292,7 +277,6 @@ Feature: Review a task against its policies
     And stderr contains "should"
     And the review is not recorded
 
-  @skip
   @sha:0b22d7b1440c
   Scenario: Every violation of a review is named at once
     Given a policy "functions" for review
@@ -302,7 +286,6 @@ Feature: Review a task against its policies
     And stderr contains "fix"
     And stderr contains "tradeoff"
 
-  @skip
   @sha:f9d067ddb4d0
   Scenario: Resolving a finding prints nothing
     Given a policy "functions" for review
@@ -312,7 +295,6 @@ Feature: Review a task against its policies
     Then the exit code is 0
     And stdout is empty
 
-  @skip
   @sha:558127b98b73
   Scenario Outline: Resolving what is not a finding other than must is a usage error
     Given a policy "functions" for review
@@ -327,7 +309,6 @@ Feature: Review a task against its policies
       | 3  | accepted   |
       | 2  | ignored    |
 
-  @skip
   @sha:5202a5888fef
   Scenario: Findings that do not drop count against the repair budget
     Given a policy "functions" for review
@@ -342,7 +323,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "hand-to-human"
 
-  @skip
   @sha:365a4d338611
   Scenario: A task whose commits changed after a review with a must finding is reviewed again
     Given a policy "pull-requests" for review
@@ -355,7 +335,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "review"
 
-  @skip
   @sha:25d99797fbe5
   Scenario: Findings still found after too many reviews repair the harness
     Given a policy "functions" for review
@@ -373,7 +352,6 @@ Feature: Review a task against its policies
     Then the next action is "repair-harness"
     And the next action has the policies "functions"
 
-  @skip
   @sha:01bfebaefe5d
   Scenario: Findings that drop within the reviews of a task go on editing
     Given a policy "functions" for review
@@ -387,7 +365,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "continue"
 
-  @skip
   @sha:eb1324eb9519
   Scenario: A review whose findings do not drop stops to repair the harness
     Given a policy "functions" for review
@@ -402,7 +379,6 @@ Feature: Review a task against its policies
     And the next action has "branch" "task-a"
     And the next action has the policies "functions"
 
-  @skip
   @sha:bdcae46d494d
   Scenario: A review beyond the repair budget stops to hand the task to a human
     Given a policy "functions" for review
@@ -417,7 +393,6 @@ Feature: Review a task against its policies
     And the next action is "hand-to-human"
     And the next action has "branch" "task-a"
 
-  @skip
   @sha:913507fa55b2
   Scenario: A review with findings beyond the reviews of a task stops to repair the harness
     Given a policy "functions" for review
@@ -430,7 +405,6 @@ Feature: Review a task against its policies
     Then the exit code is 3
     And the next action is "repair-harness"
 
-  @skip
   @sha:b6cc248b3a29
   Scenario: A review whose findings drop prints nothing
     Given a policy "functions" for review

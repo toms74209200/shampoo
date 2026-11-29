@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
 
@@ -46,17 +47,17 @@ func TestReviewed(t *testing.T) {
 		name     string
 		task     string
 		ledger   string
-		policies []string
+		findings []review.Finding
 		limit    Reviews
 		want     []Line
 	}{
-		{name: "when Reviewed with findings then returns a pass line and a line per finding", task: "task-a", ledger: "", policies: []string{"functions", "tests"}, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}, {Run: run, Task: "task-a", Transition: "review", Policy: "functions", Outcome: rule.Outcome("finding")}, {Run: run, Task: "task-a", Transition: "review", Policy: "tests", Outcome: rule.Outcome("finding")}}},
-		{name: "when Reviewed with findings that do not drop beyond the attempts then returns an entry into repair", task: "task-a", ledger: "{\"run\":\"a\",\"task\":\"task-a\",\"transition\":\"review\",\"outcome\":\"finding\"}\n", policies: []string{"functions"}, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}, {Run: run, Task: "task-a", Transition: "review", Policy: "functions", Outcome: rule.Outcome("finding")}, {Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("budget-exceeded")}}},
-		{name: "when Reviewed with no findings then returns the pass line only", task: "task-a", ledger: "", policies: nil, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}}},
+		{name: "when Reviewed with findings then returns a pass line and a line per must finding", task: "task-a", ledger: "", findings: []review.Finding{{Severity: "must", Policy: "functions"}, {Severity: "nit", Fix: run}, {Severity: "must", Policy: "tests"}}, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}, {Run: run, Task: "task-a", Transition: "review", Policy: "functions", Outcome: rule.Outcome("finding")}, {Run: run, Task: "task-a", Transition: "review", Policy: "tests", Outcome: rule.Outcome("finding")}}},
+		{name: "when Reviewed with findings that do not drop beyond the attempts then returns an entry into repair", task: "task-a", ledger: "{\"run\":\"a\",\"task\":\"task-a\",\"transition\":\"review\",\"outcome\":\"finding\"}\n", findings: []review.Finding{{Severity: "must", Policy: "functions"}}, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}, {Run: run, Task: "task-a", Transition: "review", Policy: "functions", Outcome: rule.Outcome("finding")}, {Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("budget-exceeded")}}},
+		{name: "when Reviewed with findings other than must only then returns the pass line only", task: "task-a", ledger: "", findings: []review.Finding{{Severity: "task", Title: run, Cases: []string{run}}, {Severity: "imo", Alternative: run, Tradeoff: run}}, limit: Reviews{Attempts: 0, Max: 9}, want: []Line{{Run: run, Task: "task-a", Transition: "review", Outcome: rule.Outcome("pass")}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Reviewed([]byte(tt.ledger), run, tt.task, tt.policies, tt.limit)
+			got := Reviewed([]byte(tt.ledger), run, tt.task, tt.findings, tt.limit)
 
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
