@@ -78,3 +78,50 @@ func TestParseResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestFindingsMarshalJSON(t *testing.T) {
+	text := rand.Text()
+	tests := []struct {
+		name     string
+		findings Findings
+		want     string
+	}{
+		{name: "when MarshalJSON with a finding of each severity then returns each with its severity and fields", findings: Findings{Must{ID: 1, Policy: "functions", At: []Location{{File: "main.go", Line: 3}, {Commit: text, BodyLine: 2}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}, Resolution: Resolution("accepted")}, Imo{ID: 3, Alternative: text, Tradeoff: text}, Nit{ID: 4, Fix: text, Resolution: Resolution("declined")}}, want: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3},{"commit":"` + text + `","body-line":2}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"],"resolution":"accepted"},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"declined"}]`},
+		{name: "when MarshalJSON with no findings then returns an empty list", findings: Findings{}, want: `[]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.findings.MarshalJSON()
+
+			if err != nil || string(got) != tt.want {
+				t.Errorf("got %s, %v, want %s", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindingsUnmarshalJSON(t *testing.T) {
+	text := rand.Text()
+	tests := []struct {
+		name    string
+		data    string
+		want    Findings
+		wantErr bool
+	}{
+		{name: "when UnmarshalJSON with a finding of each severity then returns each case", data: `[{"id":1,"severity":"must","policy":"functions","at":[{"file":"main.go","line":3,"side":"old"}],"evidence":"` + text + `","fix":"` + text + `"},{"id":2,"severity":"task","title":"` + text + `","cases":["` + text + `"]},{"id":3,"severity":"imo","alternative":"` + text + `","tradeoff":"` + text + `","resolution":"declined"},{"id":4,"severity":"nit","fix":"` + text + `","resolution":"accepted"}]`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{{File: "main.go", Line: 3, Side: "old"}}, Evidence: text, Fix: text}, Task{ID: 2, Title: text, Cases: []string{text}}, Imo{ID: 3, Alternative: text, Tradeoff: text, Resolution: Resolution("declined")}, Nit{ID: 4, Fix: text, Resolution: Resolution("accepted")}}},
+		{name: "when UnmarshalJSON with no findings then returns an empty list", data: `[]`, want: Findings{}},
+		{name: "when UnmarshalJSON with an unknown severity then returns an error", data: `[{"id":1,"severity":"should","fix":"` + text + `"}]`, wantErr: true},
+		{name: "when UnmarshalJSON with invalid JSON then returns an error", data: `[{`, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got Findings
+
+			err := got.UnmarshalJSON([]byte(tt.data))
+
+			if tt.wantErr != (err != nil) || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
+				t.Errorf("got %#v, %v, want %#v", got, err, tt.want)
+			}
+		})
+	}
+}
