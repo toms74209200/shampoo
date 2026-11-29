@@ -213,6 +213,13 @@ def when_reviewing_at_line(workspace, shampoo_binary, fake_bin, run_result, poli
     run_review(workspace, shampoo_binary, fake_bin, run_result, [must_at(policy_id, {"file": path, "line": int(line)})])
 
 
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at lines (?P<first>\d+) and (?P<second>\d+) of "(?P<path>[^"]+)"'))
+def when_reviewing_at_lines(workspace, shampoo_binary, fake_bin, run_result, policy_id, first, second, path):
+    finding = must_at(policy_id, {"file": path, "line": int(first)})
+    finding["at"].append({"file": path, "line": int(second)})
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
 @when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at the removed line (?P<line>\d+) of "(?P<path>[^"]+)"'))
 def when_reviewing_at_removed_line(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
     location = {"file": path, "line": int(line), "side": "old"}

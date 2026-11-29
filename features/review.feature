@@ -534,6 +534,28 @@ Feature: Review a task against its policies
     Then the exit code is 0
 
   @skip
+  Scenario: A must finding at a late line and a line changed since the previous review is recorded
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at lines 1 and 2 of "main.go"
+    Then the exit code is 0
+
+  @skip
+  Scenario: A must finding at a removed line the changes since the previous review did not touch is rejected as late
+    Given a policy "functions" for review
+    And a removed line 1 of "README.md"
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at the removed line 1 of "README.md"
+    Then the exit code is 2
+    And stderr contains "late"
+
+  @skip
   Scenario: A must finding at a commit is not rejected as late
     Given a policy "functions" for review
     And the changes are committed
