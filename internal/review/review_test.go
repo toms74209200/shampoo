@@ -155,6 +155,8 @@ func TestParseChange(t *testing.T) {
 		{name: "when ParseChange with a deleted file then returns its lines removed and none added", patch: "diff --git a/old.go b/old.go\ndeleted file mode 100644\n--- a/old.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n", want: Change{Added: map[string][]int{}, Removed: map[string][]int{"old.go": {1}}}},
 		{name: "when ParseChange with removed and added lines that look like file headers then returns them as lines", patch: "diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- a comment\n+++ a sum\n@@ -5 +5 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"q.sql": {1, 5}}, Removed: map[string][]int{"q.sql": {1, 5}}}},
 		{name: "when ParseChange with quoted paths then returns them unquoted", patch: "diff --git \"a/caf\\303\\251.go\" \"b/caf\\303\\251.go\"\n--- \"a/caf\\303\\251.go\"\n+++ \"b/caf\\303\\251.go\"\n@@ -1 +1 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"café.go": {1}}, Removed: map[string][]int{"café.go": {1}}}},
+		{name: "when ParseChange with a path git ends with a tab then returns the path without it", patch: "diff --git a/a b.go b/a b.go\n--- a/a b.go\t\n+++ b/a b.go\t\n@@ -1 +1 @@\n-a\n+b\n", want: Change{Added: map[string][]int{"a b.go": {1}}, Removed: map[string][]int{"a b.go": {1}}}},
+		{name: "when ParseChange with no newline at the end of a file then returns the lines after it as lines", patch: "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n\\ No newline at end of file\n+a\n+++ x\n", want: Change{Added: map[string][]int{"x": {1, 2}}, Removed: map[string][]int{"x": {1}}}},
 		{name: "when ParseChange with no patch then returns no lines", patch: "", want: Change{Added: map[string][]int{}, Removed: map[string][]int{}}},
 	}
 	for _, tt := range tests {

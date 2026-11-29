@@ -117,11 +117,12 @@ func ParseChange(patch []byte, commits []string) Change {
 	content := 0
 	for _, line := range strings.Split(string(patch), "\n") {
 		var from, removed, to, added int
-		path := line[min(len(line), 4):]
+		path, _, _ := strings.Cut(line[min(len(line), 4):], "\t")
 		if unquoted, err := strconv.Unquote(path); err == nil {
 			path = unquoted
 		}
 		switch {
+		case strings.HasPrefix(line, "\\"):
 		case content > 0:
 			content--
 		case strings.HasPrefix(line, "--- "):
