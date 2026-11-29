@@ -316,7 +316,7 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
-	findings, err := review.Parse(data, policies, options.MaxTextLength)
+	findings, err := review.Parse(data, policies, options.MaxCommentLength)
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
