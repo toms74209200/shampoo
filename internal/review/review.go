@@ -188,10 +188,19 @@ type Must struct {
 	At       []Location
 	Evidence string
 	Fix      string
-	Dispute  Dispute
+	Status   Status
 	Repeats  int
-	Kept     bool
 }
+
+//sumtype:decl
+type Status interface{ status() }
+
+type Disputed struct{ Reason Dispute }
+
+type Kept struct{}
+
+func (Disputed) status() {}
+func (Kept) status()     {}
 
 type Task struct {
 	ID         int
@@ -242,7 +251,14 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Dispute: finding.Dispute, Repeats: finding.Repeats, Kept: finding.Kept})
+			e := entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Repeats: finding.Repeats}
+			switch status := finding.Status.(type) {
+			case Disputed:
+				e.Dispute = status.Reason
+			case Kept:
+				e.Kept = true
+			}
+			entries = append(entries, e)
 		case Task:
 			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
 		case Imo:
@@ -267,7 +283,14 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 					at = append(at, location)
 				}
 			}
-			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Dispute: e.Dispute, Repeats: e.Repeats, Kept: e.Kept}
+			var status Status
+			switch {
+			case e.Kept:
+				status = Kept{}
+			case e.Dispute != "":
+				status = Disputed{Reason: e.Dispute}
+			}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Status: status, Repeats: e.Repeats}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {
@@ -291,9 +314,6 @@ type Check func(id int, severity Severity, fields map[string]json.RawMessage) []
 
 func Late(before, since Change) Check {
 	return func(id int, severity Severity, fields map[string]json.RawMessage) []string {
-		if _, repeating := fields["repeats"]; repeating {
-			return nil
-		}
 		var placed []place
 		_ = json.Unmarshal(fields["at"], &placed)
 		for _, p := range placed {
@@ -449,19 +469,6 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			musts[must.ID] = must
 		}
 	}
-	checks = append(checks, func(id int, severity Severity, fields map[string]json.RawMessage) []string {
-		raw, repeating := fields["repeats"]
-		if !repeating || severity.Name != "must" {
-			return nil
-		}
-		var repeated int
-		err := json.Unmarshal(raw, &repeated)
-		if _, found := musts[repeated]; err == nil && found {
-			return nil
-		}
-		return []string{fmt.Sprintf("finding %d repeats %s, which is not a must finding of the previous review of the task", id, raw)}
-	})
-	checks = append(checks, rules.Checks...)
 	var entries []map[string]json.RawMessage
 	var violations []string
 	for i, fields := range *review.Findings {
@@ -482,9 +489,23 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		}
 		identified := maps.Clone(fields)
 		identified["id"] = json.RawMessage(fmt.Sprint(id))
+		raw, repeating := fields["repeats"]
 		var repeated int
-		if json.Unmarshal(fields["repeats"], &repeated) == nil && musts[repeated].Dispute != "" {
-			identified["kept"] = json.RawMessage("true")
+		decoded := json.Unmarshal(raw, &repeated) == nil
+		previous, found := musts[repeated]
+		switch {
+		case !repeating:
+			for _, check := range rules.Checks {
+				violations = append(violations, check(id, rules.Severities[at], fields)...)
+			}
+		case name != "must":
+		case !decoded || !found:
+			violations = append(violations, fmt.Sprintf("finding %d repeats %s, which is not a must finding of the previous review of the task", id, raw))
+		default:
+			switch previous.Status.(type) {
+			case Disputed, Kept:
+				identified["kept"] = json.RawMessage("true")
+			}
 		}
 		entries = append(entries, identified)
 	}
