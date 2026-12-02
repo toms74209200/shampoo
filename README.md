@@ -24,9 +24,9 @@ stateDiagram-v2
     HarnessRepair --> Human: repair budget exceeded
 ```
 
-- **Gates on every step**: The agent's hooks load `.shampoo/policies/` at session start and run `shampoo guard` on every edit and stop. `must` review findings and CI failures send the agent back to `Editing`; other findings are resolved without another review.
-- **Automatic progression and merge**: `shampoo next` inspects git, GitHub, and a local ledger under `.git` to decide which step a task is in — and merges the PR via `gh` once the GitHub Actions workflows matching the changed files pass.
-- **Bounded retries**: Violations, slow checks, and open questions are counted against budgets. Instead of retrying forever, repeated failures move work to `HarnessRepair`, reaching `Human` only when repairs run out.
+- **Gates at every step**: The agent's hooks load `.shampoo/policies/` at session start (`shampoo policies --json`) and run `shampoo hook edit` and `shampoo hook task` on every tool use and stop. Policy `must` findings and CI failures send work back to `Editing`; non-`must` findings (`task`, `imo`, `nit`) are settled without another review.
+- **Automatic progression and merge**: `shampoo next` inspects git, GitHub, and a local ledger under `.git` to determine the next step — and auto-merges the PR via `gh` once every GitHub Actions workflow matching the changed files passes.
+- **Bounded retries**: Check violations, slow runs, non-converging reviews, and open questions are tracked against budgets. Instead of retrying forever, repeated failures move work to `HarnessRepair` and escalate to `Human` only when repair attempts run out.
 
 ## What shampoo is not
 
@@ -43,9 +43,9 @@ shampoo is a CLI that governs the loop. It keeps the workflow disciplined and im
 
 ## Prerequisites
 
-- `git` (repository on GitHub with GitHub Actions)
-- GitHub CLI (`gh`), authenticated (`gh auth login`) — views/merges PRs, reads workflow runs, and opens/checks issues
-- Linux (x86_64, aarch64) or macOS (Apple silicon); Go 1.27+ only to build from source
+- `git` (a GitHub repository with GitHub Actions)
+- GitHub CLI (`gh`), authenticated (`gh auth login`) — used to inspect and merge PRs, check workflow runs, and open or query issues
+- Linux (`x86_64`, `aarch64`) or macOS (Apple silicon); Go 1.27+ is only needed when building from source
 
 ## Installation
 
@@ -53,9 +53,9 @@ shampoo is a CLI that governs the loop. It keeps the workflow disciplined and im
 curl -fsSL https://raw.githubusercontent.com/toms74209200/shampoo/master/install.sh | bash
 ```
 
-The binary is installed to `~/.local/bin/shampoo` (`INSTALL_DIR` overrides it). To build from source instead: `go install github.com/toms74209200/shampoo@latest`.
+This installs the binary to `~/.local/bin/shampoo` (set `INSTALL_DIR` to change the directory). To build from source instead, run `go install github.com/toms74209200/shampoo@latest`.
 
-Make sure `shampoo` is in your `PATH`, then install the skills (`~/.claude/skills/` or your agent's skills directory):
+Make sure `shampoo` is on your `PATH`, then download the skills into your agent's skills directory (for example, `~/.claude/skills/`):
 
 ```bash
 curl -fsSL --create-dirs -o ~/.claude/skills/shampoo-init/SKILL.md https://raw.githubusercontent.com/toms74209200/shampoo/master/skills/shampoo-init/SKILL.md
@@ -71,36 +71,22 @@ curl -fsSL --create-dirs -o ~/.claude/skills/shampoo-start/SKILL.md https://raw.
 
 Run `/shampoo-init` once in the target repository.
 
-The agent inspects existing lint, test, coverage, and CI settings, asks only what remains open, writes `.shampoo/` and `tasks/`, wires the agent's hooks to shampoo (without overwriting existing files), and opens a setup PR. Merge that PR first.
+The agent inspects your existing lint, test, coverage, commit, and CI setup, asks only about choices that remain open, writes `.shampoo/` and `tasks/` without overwriting existing files, merges shampoo's hooks into your agent settings, and opens a setup PR. Merge that PR before starting the loop.
 
 ### 2. Prepare tasks
 
-Add tasks to your task source (by default, one Markdown file per task under `tasks/` with its completion criteria).
+Add tasks to your task source (by default, one Markdown file per task under `tasks/` with `## Done when` completion criteria).
 
 ### 3. Run the loop
 
 Run `/shampoo-start`.
 
-From here the loop runs hands-off: taking a task on a new branch, checking edits and stops through hooks, reviewing against policies, opening a PR, fixing failed CI runs, **auto-merging the PR via `gh`** once expected workflows pass, and moving on to the next task until none remain.
+From here, the loop runs hands-off — picking a task on a new branch, checking edits and stops via hooks, running policy reviews, opening a PR, fixing failed CI runs, **auto-merging the PR via `gh`** once expected workflows pass, and moving on to the next task until none remain.
 
 ### 4. Step in only when asked
 
-- **Question issue opened**: When an agent cannot settle a trade-off, it decides, keeps working, and opens a GitHub issue (`shampoo ask`). Reply and close the issue whenever convenient.
-- **Loop paused (`wait-for-human` / `hand-to-human`)**: Too many question issues are open, workflow reviews kept failing, or a branch ran out of repair attempts. Close the waiting issues or finish the handed-off branch, then run `/shampoo-start` again.
-
-## Commands
-
-Called under the hood by skills and hooks:
-
-| Command | What happens |
-|---|---|
-| `shampoo init` | Writes `.shampoo/` from JSON on `stdin` (keeps existing files); nothing of any agent's |
-| `shampoo next` | Prints the next action as JSON; merges passing PRs via `gh`, or opens an issue if workflow reviews keep failing |
-| `shampoo guard <edit\|task>` | Runs checks for changed files and records outcomes in `.git` (`0` pass, `1` task failure, `2` workflow failure, `3` repair harness, `4` hand to human) |
-| `shampoo policies` | Prints `.shampoo/policies/` and `shampoo ask` instructions to `stdout` |
-| `shampoo review` | Records policy review findings, each with its severity, in `.git` from JSON on `stdin`; rejects findings without the fields of their severity |
-| `shampoo review --resolve <id> <accepted\|declined>` | Records how a finding other than `must` was settled |
-| `shampoo ask` | Opens a GitHub issue via `gh` from JSON on `stdin` and records it in `.git` |
+- **Question issue opened**: When an agent cannot settle a trade-off, it picks an option, opens a GitHub issue (`shampoo ask`), and keeps working without waiting. Reply and close the issue whenever convenient.
+- **Loop paused (`wait-for-human` / `hand-to-human`)**: Work pauses when too many question issues are open, workflow reviews fail repeatedly, or a branch exhausts its repair budget. Close the open issues or finish the handed-off branch, then run `/shampoo-start` again.
 
 ## Documentation
 

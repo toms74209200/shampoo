@@ -1,33 +1,86 @@
 ---
 name: shampoo-start
-description: Work on a repository set up for shampoo through `shampoo next`. Use at session start in a shampoo repository, or when asked to continue work, take the next task, or run the loop.
+description: >-
+  Runbook for driving work through `shampoo next` in a repository with `.shampoo/`.
+  Covers every `shampoo next` action (`take-task`, `continue`, `review`, `repair-harness`,
+  `open-pr`, `wait`, `fix-pr`, `merged`, `review-workflow`), `shampoo guard task`, and
+  settling review findings (`--resolve`, `--dispute`). Load at session start, when asked
+  to start or continue work, after context compaction, or whenever these instructions are
+  not in context before acting on `shampoo next` or `shampoo` hook output.
 ---
 
-# Working through shampoo
+# Working with shampoo
 
-Run `shampoo next`, do the `action` it returns as JSON, and run `shampoo next`
-again. Keep no state of your own. If `shampoo next` exits non-zero, treat it as
-a workflow failure to fix or report rather than guessing.
+Drive all work through `shampoo next`:
 
-| Action | What to do |
-|---|---|
-| `take-task` | Pick one task from `source`, create a branch from the default branch (`git switch -c`) named after the task, such as the task file's name in `tasks/`, and work until its "Done when" holds. In `tasks/`, delete the task file in the same PR. When no tasks remain, stop |
-| `continue` | Continue on `branch`; hooks run `shampoo guard` and send violations back. With `findings`, fix each `must` finding, or, when you read its policy otherwise, dispute it instead with `echo '{"reason": "..."}' \| shampoo review --dispute <id>`; the next review settles the dispute. Settle every other finding by its `id` with `shampoo review --resolve <id> accepted\|declined`: for an accepted `task` finding, add the task to the task source first; for an accepted `imo` or `nit` finding, make the change first. Once the other findings are resolved, and the tree or commits change and pass `shampoo guard task` or a `must` finding is disputed, `shampoo next` asks for another review of the `must` findings |
-| `repair-harness` | Without `policies`, find whether the work or the check caused the repeated violations, and fix that before going on with the task. With `policies`, review `must` findings did not converge: clarify those `.shampoo/policies/` files so the work and the review agree |
-| `review` | Launch the reviewing agent as `requirements` say, such as its model or that it is not you, and give it `prompt` as its whole prompt, unchanged: add nothing, reword nothing, summarize nothing. The prompt holds the change to review, the previous findings and how to record them. The reviewing agent records its findings itself with `shampoo review`; do not ask for them back or record them for it. When it is done, run `shampoo next` |
-| `open-pr` | Push `branch` and open a PR (`gh pr create`), then run `shampoo next` |
-| `wait` | Wait for the PR's checks without polling faster than CI runs, then run `shampoo next` |
-| `fix-pr` | Inspect each failed run in `failures` (`workflow`, `url`), fix the cause on `branch`, and push |
-| `merged` | The PR was merged: switch back to the default branch, pull, and run `shampoo next` |
-| `review-workflow` | Inspect `.shampoo/policies/`, `.shampoo/settings.toml`, and `.shampoo/checks/` for why the tasks in `asked` or `repaired` asked a human or repaired the harness too often, and the task source for how it cut the tasks in `costly`, which used far more tokens than their size explains; fix the cause as a task PR |
-| `wait-for-human` | Stop: the GitHub issues in `questions` await a human |
-| `hand-to-human` | Stop: the task on `branch` is handed to a human |
+1. Run `shampoo next` and read the JSON object it prints.
+2. Perform the exact procedure below for its `action`.
+3. Run `shampoo next` again, repeating until an action tells you to stop (`take-task` with no tasks left, `wait-for-human`, or `hand-to-human`).
 
-When the context was compacted, or the policies or the task are no longer in
-it, run `shampoo policies` and read the task again, found by the branch name,
-before going on.
+## Rules of the loop
 
-Ask a human without waiting when a decision cannot be settled:
+- **Do not track state or skip ahead.** Never open a PR, merge, or launch a review unless `shampoo next` returned that action.
+- **Run `shampoo guard task` after making changes.** Agent hooks run `shampoo hook edit` after tool calls, but only run `shampoo hook task` when you stop your turn. Whenever you edit files or rewrite commits during an active loop, commit your changes and pass `shampoo guard task` before calling `shampoo next`; otherwise `shampoo next` sees an unverified tree and keeps returning `continue`.
+- **Do not guess on errors.** If `shampoo next` exits non-zero, treat `stderr` as a workflow failure to fix or report.
+- **Recover after compaction.** If the conversation was compacted — or if project policies, the current task, or this runbook are no longer in context — re-read this skill, run `shampoo policies`, and re-read the current branch's task before continuing.
+
+## Actions from `shampoo next`
+
+### `take-task`
+- Inspect `source`. If no tasks remain, **stop**.
+- Pick one task and create a branch from the default branch (`git switch -c <branch>`) named after the task (for example, the filename stem in `tasks/`).
+- Implement the task in minimal commits until its "Done when" criteria hold. If the task came from `tasks/`, delete that task file in the same PR.
+- Pass `shampoo guard task`, then run `shampoo next`.
+
+### `continue`
+- Continue working on `branch` until the task is complete (`PostToolUse` hooks run `shampoo hook edit` and return edit violations).
+- If `findings` is present, handle every finding from the latest review:
+  - **`must` findings**: Either fix the code/commit so the policy holds, or — if you disagree that the change violates `policy` — dispute it instead:
+    ```sh
+    echo '{"reason": "..."}' | shampoo review --dispute <id>
+    ```
+    The next review settles the dispute. A finding kept after a dispute cannot be disputed again and must be fixed.
+  - **`task`, `imo`, and `nit` findings**: Settle every one by `id`:
+    - Accept a `task` finding: add the follow-up task to the task source first, then run `shampoo review --resolve <id> accepted`.
+    - Accept an `imo` or `nit` finding: make and commit the change first, then run `shampoo review --resolve <id> accepted`.
+    - Decline: run `shampoo review --resolve <id> declined`.
+- Whenever files or commits changed, commit and pass `shampoo guard task`. Once all non-`must` findings are resolved and any `must` findings are fixed or disputed, run `shampoo next`.
+
+### `review`
+- Launch a separate reviewing agent that satisfies `requirements` (such as model choice or using an agent other than yourself).
+- Give the reviewer `prompt` **verbatim as its entire prompt** — add nothing, reword nothing, and summarize nothing. (`prompt` already includes the diff trees, policies, prior findings/disputes, and `shampoo review` instructions.)
+- Let the reviewer run `shampoo review` itself; do not ask it to return findings to you or run `shampoo review` on its behalf.
+- Once the reviewer finishes, run `shampoo next`.
+
+### `repair-harness`
+- **Without `policies`**: Repeated check failures or check errors exceeded a budget. Determine whether the task's changes or the check/harness caused the failures, fix the root cause, commit, pass `shampoo guard task`, and run `shampoo next`.
+- **With `policies`**: Review `must` findings failed to converge on the listed policy IDs. Clarify those `.shampoo/policies/<id>.toml` files so implementation and review agree on a single interpretation, commit, pass `shampoo guard task`, and run `shampoo next`.
+
+### `open-pr`
+- Push `branch` to the remote and open a pull request (`gh pr create`), then run `shampoo next`.
+
+### `wait`
+- Wait for the PR's GitHub Actions workflows to finish without tight polling (for example, `gh run watch` or spaced checks matching CI duration), then run `shampoo next`.
+
+### `fix-pr`
+- Inspect each failed run in `failures` (`workflow`, `url`, e.g. with `gh run view --log-failed`), fix the cause on `branch`, commit, pass `shampoo guard task`, push, and run `shampoo next`.
+
+### `merged`
+- `shampoo next` merged the PR. Switch back to the default branch, `git pull`, and run `shampoo next`.
+
+### `review-workflow`
+- Recent merged tasks asked humans too often (`asked`), entered harness repair too often (`repaired`), or used far more tokens than their diff size warrants (`costly`).
+- Create a branch from the default branch (`git switch -c <branch>`).
+- Inspect `.shampoo/policies/`, `.shampoo/settings.toml`, and `.shampoo/checks/` for what drove `asked` and `repaired`, and inspect how tasks are sliced in the task source for `costly`.
+- Commit the improvements, pass `shampoo guard task`, and run `shampoo next` to take the fix through review and PR.
+
+### `wait-for-human` and `hand-to-human`
+- **`wait-for-human`**: **Stop** and report the open GitHub issues in `questions` awaiting human answers.
+- **`hand-to-human`**: **Stop** and report that `branch` exhausted its repair budget and requires human intervention.
+
+## Asking a human
+
+When a trade-off cannot be settled from the codebase or policies (or when a policy tells you to ask), choose an approach, keep working without waiting, and open a question issue:
 
 ```sh
 echo '{"decision": "...", "alternatives": "...", "tradeoffs": "..."}' | shampoo ask
