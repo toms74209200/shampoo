@@ -66,6 +66,7 @@ Feature: Review a task against its policies
     And the next action has the requirement "model" "claude-opus-5-5"
 
   @skip
+  @sha:c09d760a3b34
   Scenario: The review is told the change of the task as two trees
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -76,6 +77,7 @@ Feature: Review a task against its policies
     And the next action has no findings
 
   @skip
+  @sha:01c6afd0ced1
   Scenario: A review again is told only the change since the previous review
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -89,6 +91,7 @@ Feature: Review a task against its policies
     And the change of the next action does not show "main.go"
 
   @skip
+  @sha:5c68a6db129f
   Scenario: A review again is told the change since the previous review when the commits are remade
     Given a policy "functions" for review
     And the changes are committed
@@ -105,6 +108,7 @@ Feature: Review a task against its policies
     And the change of the next action does not show "main.go"
 
   @skip
+  @sha:ace26958652c
   Scenario: A review again is told the findings of the previous review and their resolutions
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -119,6 +123,7 @@ Feature: Review a task against its policies
     And the next action has the nit finding "a typo in the help" resolved as declined
 
   @skip
+  @sha:7861091c3874
   Scenario: The prompt for the reviewing agent carries the review
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -130,6 +135,7 @@ Feature: Review a task against its policies
     And the prompt of the next action contains "shampoo review"
 
   @skip
+  @sha:48fabcac11ab
   Scenario: The prompt for a review again carries the findings of the previous review
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -143,6 +149,7 @@ Feature: Review a task against its policies
     And the prompt of the next action contains "a wrapper used once"
 
   @skip
+  @sha:a106457c34c1
   Scenario: The prompt names only the severities in use and their fields
     Given a policy "functions" for review
     And settings using the severities "must, nit"
