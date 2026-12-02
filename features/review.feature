@@ -65,7 +65,6 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has the requirement "model" "claude-opus-5-5"
 
-  @skip
   @sha:c09d760a3b34
   Scenario: The review is told the change of the task as two trees
     Given a policy "functions" for review
@@ -76,7 +75,6 @@ Feature: Review a task against its policies
     And the change of the next action shows "main.go"
     And the next action has no findings
 
-  @skip
   @sha:01c6afd0ced1
   Scenario: A review again is told only the change since the previous review
     Given a policy "functions" for review
@@ -90,7 +88,6 @@ Feature: Review a task against its policies
     And the change of the next action shows "lib.go"
     And the change of the next action does not show "main.go"
 
-  @skip
   @sha:5c68a6db129f
   Scenario: A review again is told the change since the previous review when the commits are remade
     Given a policy "functions" for review
@@ -107,7 +104,6 @@ Feature: Review a task against its policies
     And the change of the next action shows "lib.go"
     And the change of the next action does not show "main.go"
 
-  @skip
   @sha:ace26958652c
   Scenario: A review again is told the findings of the previous review and their resolutions
     Given a policy "functions" for review
