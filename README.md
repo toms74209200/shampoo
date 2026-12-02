@@ -88,20 +88,6 @@ From here the loop runs hands-off: taking a task on a new branch, checking edits
 - **Question issue opened**: When an agent cannot settle a trade-off, it decides, keeps working, and opens a GitHub issue (`shampoo ask`). Reply and close the issue whenever convenient.
 - **Loop paused (`wait-for-human` / `hand-to-human`)**: Too many question issues are open, workflow reviews kept failing, or a branch ran out of repair attempts. Close the waiting issues or finish the handed-off branch, then run `/shampoo-start` again.
 
-## Commands
-
-Called under the hood by skills and hooks:
-
-| Command | What happens |
-|---|---|
-| `shampoo init` | Writes `.shampoo/` from JSON on `stdin` (keeps existing files); nothing of any agent's |
-| `shampoo next` | Prints the next action as JSON; merges passing PRs via `gh`, or opens an issue if workflow reviews keep failing |
-| `shampoo guard <edit\|task>` | Runs checks for changed files and records outcomes in `.git` (`0` pass, `1` task failure, `2` workflow failure, `3` repair harness, `4` hand to human) |
-| `shampoo policies` | Prints `.shampoo/policies/` and `shampoo ask` instructions to `stdout` |
-| `shampoo review` | Records policy review findings, each with its severity, in `.git` from JSON on `stdin`; rejects findings without the fields of their severity |
-| `shampoo review --resolve <id> <accepted\|declined>` | Records how a finding other than `must` was settled |
-| `shampoo ask` | Opens a GitHub issue via `gh` from JSON on `stdin` and records it in `.git` |
-
 ## Documentation
 
 - [Design Document](docs/design.md)
