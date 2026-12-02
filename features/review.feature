@@ -628,6 +628,46 @@ Feature: Review a task against its policies
     Then the exit code is 2
 
   @skip
+  Scenario: A dispute with a reason longer than the limit is rejected
+    Given a policy "functions" for review
+    And settings limiting the text of a finding to 10 characters
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper" on policy "functions"
+    When I run "shampoo review --dispute 1" because "a parse function"
+    Then the exit code is 2
+
+  @skip
+  Scenario: A must finding already disputed cannot be disputed again before the next review
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And the finding 1 is disputed because "the wrapper is a parse function"
+    When I run "shampoo review --dispute 1" because "the wrapper is a deep module"
+    Then the exit code is 2
+
+  @skip
+  Scenario: A dispute of an id that names no finding is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    When I run "shampoo review --dispute 2" because "the wrapper is a parse function"
+    Then the exit code is 2
+
+  @skip
+  Scenario: Disputes count toward the reviews of a task
+    Given a policy "functions" for review
+    And settings allowing 1 reviews of a task
+    And "shampoo guard task" has passed
+    And the review found 2 must findings on policy "functions"
+    And the finding 1 is disputed because "the wrapper is a parse function"
+    And the finding 2 is disputed because "the wrapper is a deep module"
+    And the review found a must finding on policy "functions" repeating the finding 1
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "repair-harness"
+    And the next action has the policies "functions"
+
+  @skip
   Scenario: A dispute the next review withdraws lets the task open a pull request
     Given a policy "functions" for review
     And "shampoo guard task" has passed
@@ -666,6 +706,36 @@ Feature: Review a task against its policies
     And "shampoo guard task" has passed
     When I run "shampoo review" with a must finding on policy "functions" repeating the finding 1
     Then the exit code is 0
+
+  @skip
+  Scenario: A must finding repeating an id absent from the previous review is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" repeating the finding 2
+    Then the exit code is 2
+    And stderr contains "repeats"
+    And the review is not recorded
+
+  @skip
+  Scenario Outline: A finding other than must repeating a finding is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a <severity> finding repeating the finding 1
+    Then the exit code is 2
+    And stderr contains "repeats"
+    And the review is not recorded
+
+    Examples:
+      | severity |
+      | task     |
+      | imo      |
+      | nit      |
 
   @skip
   Scenario: A must finding repeating what is not a must finding of the previous review is rejected

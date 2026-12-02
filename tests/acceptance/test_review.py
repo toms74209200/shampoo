@@ -335,3 +335,9 @@ def then_must_finding_disputed(run_result, evidence, reason):
     findings = next_action(run_result).get("findings") or []
     got = [f for f in findings if f.get("severity") == "must" and f.get("evidence") == evidence and f.get("dispute") == reason]
     assert len(got) == 1, f"got findings {findings!r}"
+
+
+@when(parsers.re(rf'I run "shampoo review" with an? {SEVERITY} finding repeating the finding (?P<finding_id>\d+)'))
+def when_reviewing_other_repeating(workspace, shampoo_binary, fake_bin, run_result, severity, finding_id):
+    finding = {**other_finding(severity, secrets.token_hex(4)), "repeats": int(finding_id)}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
