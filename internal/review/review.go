@@ -360,8 +360,10 @@ func Late(before, since Change) Check {
 
 func ParseLocations(data json.RawMessage) ([]Location, []error) {
 	var placed []place
-	if len(data) > 0 && json.Unmarshal(data, &placed) != nil {
-		return nil, nil
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &placed); err != nil {
+			return nil, []error{fmt.Errorf("that is not a list of locations: %w", err)}
+		}
 	}
 	var locations []Location
 	var errs []error
@@ -520,7 +522,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		for _, err := range errs {
 			violations = append(violations, fmt.Sprintf("finding %d has at %v", id, err))
 		}
-		judged, outside := located, fmt.Sprintf("finding %d is at %%s; what lies outside the change is a task finding, unless the change causes it and caused_by names where", id)
+		judged, before, after := located, fmt.Sprintf("finding %d is at ", id), "; what lies outside the change is a task finding, unless the change causes it and caused_by names where"
 		if raw, caused := fields["caused_by"]; caused && name == "must" {
 			causes, errs := ParseLocations(raw)
 			for _, err := range errs {
@@ -529,10 +531,10 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			if len(causes) == 0 && len(errs) == 0 {
 				violations = append(violations, fmt.Sprintf("finding %d has caused_by without a location; it names one or more locations in the change that cause the finding", id))
 			}
-			judged, outside = causes, fmt.Sprintf("finding %d names in caused_by %%s", id)
+			judged, before, after = causes, fmt.Sprintf("finding %d names in caused_by ", id), ""
 		}
 		for _, where := range change.Outside(judged) {
-			violations = append(violations, fmt.Sprintf(outside, where))
+			violations = append(violations, before+where+after)
 		}
 		identified := maps.Clone(fields)
 		identified["id"] = json.RawMessage(fmt.Sprint(id))

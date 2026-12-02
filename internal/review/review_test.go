@@ -265,7 +265,7 @@ func TestParseLocations(t *testing.T) {
 		{name: "when ParseLocations with an empty list then returns none", data: `[]`},
 		{name: "when ParseLocations with null then returns none", data: `null`},
 		{name: "when ParseLocations with nothing then returns none", data: ``},
-		{name: "when ParseLocations with a value that is not a list then returns none", data: `"main.go"`},
+		{name: "when ParseLocations with a value that is not a list then returns an error", data: `"main.go"`, wantErrs: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
