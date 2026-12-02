@@ -22,6 +22,7 @@ type Observation struct {
 	MaxOpen      int
 	Due          budget.Due
 	Verdict      rule.Outcome
+	Base         string
 	Tree         string
 	Head         string
 	Policies     []policy.Policy
@@ -109,6 +110,8 @@ type Done struct {
 	Policies     []string
 	Requirements map[string]any
 	Severities   []review.Severity
+	Change       Span
+	Findings     review.Findings
 }
 
 type Ready struct{ Branch string }
@@ -159,6 +162,7 @@ type Action struct {
 	Requirements map[string]any    `json:"requirements,omitempty"`
 	Severities   []review.Severity `json:"severities,omitempty"`
 	Findings     review.Findings   `json:"findings,omitempty"`
+	Change       *Span             `json:"change,omitempty"`
 	Questions    []string          `json:"questions,omitempty"`
 	Asked        []string          `json:"asked,omitempty"`
 	Repaired     []string          `json:"repaired,omitempty"`
@@ -182,8 +186,8 @@ func ParseRecord(data []byte) (*Record, error) {
 }
 
 type Span struct {
-	From string
-	To   string
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 type Spans struct {
@@ -288,7 +292,7 @@ func Parse(o Observation) Observed {
 		changed := mine && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head)
 		switch {
 		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && changed:
-			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements, Severities: o.Severities}}
+			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements, Severities: o.Severities, Change: o.Record.Spans(o.Branch, o.Base, o.Tree).Since, Findings: recorded}}
 		case len(musts) > 0:
 			state, _ := Converged(o.Branch, open, o.Convergence)
 			return Settled{State: state}
@@ -401,7 +405,7 @@ func Decide(s State) Action {
 	case Handed:
 		return Action{Action: "hand-to-human", Branch: s.Branch}
 	case Done:
-		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: s.Severities}
+		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: s.Severities, Findings: s.Findings, Change: &s.Change}
 	case Ready:
 		return Action{Action: "open-pr", Branch: s.Branch}
 	case Failing:

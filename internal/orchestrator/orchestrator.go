@@ -101,6 +101,10 @@ func Next(dir string) (next.Action, error) {
 	if err != nil {
 		return next.Action{}, err
 	}
+	state.Base, err = repo.Base()
+	if err != nil {
+		return next.Action{}, err
+	}
 	var pr struct {
 		Number      int    `json:"number"`
 		State       string `json:"state"`
