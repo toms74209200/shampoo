@@ -413,3 +413,44 @@ def when_reviewing_caused(workspace, shampoo_binary, fake_bin, run_result, polic
 def when_reviewing_other_caused(workspace, shampoo_binary, fake_bin, run_result, severity, cause_line, cause_path):
     finding = {**other_finding(severity, secrets.token_hex(4)), "caused_by": [{"file": cause_path, "line": int(cause_line)}]}
     run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" '
+    r'caused by line (?P<first_line>\d+) of "(?P<first_path>[^"]+)" and line (?P<second_line>\d+) of "(?P<second_path>[^"]+)"'
+))
+def when_reviewing_caused_twice(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path, first_line, first_path, second_line, second_path):
+    causes = [{"file": first_path, "line": int(first_line)}, {"file": second_path, "line": int(second_line)}]
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": causes}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" with an empty cause'))
+def when_reviewing_empty_cause(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": []}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" caused by the latest commit'))
+def when_reviewing_caused_by_commit(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path):
+    commit = subprocess.run(["git", "-C", str(workspace), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": [{"commit": commit}]}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" '
+    r'caused by the removed line (?P<cause_line>\d+) of "(?P<cause_path>[^"]+)"'
+))
+def when_reviewing_caused_by_removed(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path, cause_line, cause_path):
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": [{"file": cause_path, "line": int(cause_line), "side": "old"}]}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" '
+    r'caused by line (?P<cause_line>\d+) of "(?P<cause_path>[^"]+)" repeating the finding (?P<finding_id>\d+)'
+))
+def when_reviewing_caused_repeating(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path, cause_line, cause_path, finding_id):
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": [{"file": cause_path, "line": int(cause_line)}], "repeats": int(finding_id)}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
