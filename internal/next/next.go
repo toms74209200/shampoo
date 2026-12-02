@@ -192,16 +192,42 @@ type Span struct {
 }
 
 type Spans struct {
-	Before Span
-	Since  Span
+	Before   Span
+	Since    Span
+	Findings review.Findings
 }
 
 func (r *Record) Spans(branch, base, tree string) Spans {
 	previous := base
+	var findings review.Findings
 	if r != nil && r.Branch == branch {
-		previous = r.Tree
+		previous, findings = r.Tree, r.Findings
 	}
-	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}}
+	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}, Findings: findings}
+}
+
+func (r *Record) Disputed(branch string, id int, dispute review.Dispute) (Record, error) {
+	if r == nil || r.Branch != branch {
+		return Record{}, fmt.Errorf("%w: branch %s has no review to dispute", review.ErrInvalid, branch)
+	}
+	disputed := *r
+	disputed.Findings = slices.Clone(r.Findings)
+	for i, finding := range disputed.Findings {
+		must, ok := finding.(review.Must)
+		if !ok || must.ID != id {
+			continue
+		}
+		switch must.Status.(type) {
+		case review.Disputed:
+			return Record{}, fmt.Errorf("%w: finding %d is disputed already; the next review settles it", review.ErrInvalid, id)
+		case review.Kept:
+			return Record{}, fmt.Errorf("%w: finding %d was kept after a dispute; it is fixed, not disputed again", review.ErrInvalid, id)
+		}
+		must.Status = review.Disputed{Reason: dispute}
+		disputed.Findings[i] = must
+		return disputed, nil
+	}
+	return Record{}, fmt.Errorf("%w: the latest review of branch %s has no must finding %d; only a must finding is disputed", review.ErrInvalid, branch, id)
 }
 
 func (r *Record) Resolved(branch string, id int, resolution review.Resolution) (Record, error) {
@@ -270,7 +296,8 @@ func Parse(o Observation) Observed {
 			}
 		}
 		mine := o.Record != nil && o.Record.Branch == o.Branch
-		var recorded, musts, open review.Findings
+		var recorded, open review.Findings
+		var musts []review.Must
 		if mine {
 			recorded = o.Record.Findings
 		}
@@ -291,8 +318,12 @@ func Parse(o Observation) Observed {
 			}
 		}
 		changed := mine && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head)
+		disputed := slices.ContainsFunc(musts, func(must review.Must) bool {
+			_, ok := must.Status.(review.Disputed)
+			return ok
+		})
 		switch {
-		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && changed:
+		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && (changed || disputed):
 			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements, Severities: o.Severities, Change: o.Record.Spans(o.Branch, o.Base, o.Tree).Since, Findings: recorded}}
 		case len(musts) > 0:
 			state, _ := Converged(o.Branch, open, o.Convergence)
@@ -417,7 +448,7 @@ func Decide(s State) Action {
 		fmt.Fprintf(&prompt, "The change to review is `git diff %s %s`.", s.Change.From, s.Change.To)
 		if len(s.Findings) > 0 {
 			previous, _ := json.Marshal(s.Findings)
-			fmt.Fprintf(&prompt, " It is the change since the previous review, whose findings follow: review whether its must findings are fixed, and what the change does. A must finding at a line this change does not touch was there to find in the previous review.\n\nThe previous review's findings: %s", previous)
+			fmt.Fprintf(&prompt, " It is the change since the previous review, whose findings follow: review whether its must findings are fixed, and what the change does. A must finding at a line this change does not touch was there to find in the previous review. Record a must finding of the previous review that is left unfixed again, with \"repeats\": <its id>. For each finding with a dispute, read its reason: keep the finding by recording it again with \"repeats\": <its id>, or withdraw it by leaving it out.\n\nThe previous review's findings: %s", previous)
 		}
 		prompt.WriteString("\n\nGive each finding one of these severities, with exactly its fields:\n")
 		for _, severity := range s.Severities {

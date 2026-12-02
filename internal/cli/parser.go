@@ -11,7 +11,7 @@ import (
 
 var Exits = map[rule.Outcome]int{rule.TaskFailure: 1, rule.WorkflowFailure: 2, rule.Exceeded: 3, rule.Handed: 4}
 
-var ErrUsage = errors.New("usage: shampoo guard <transition> | shampoo hook <transition> | shampoo next | shampoo review [--resolve <id> accepted|declined] | shampoo policies [--json] | shampoo ask | shampoo init")
+var ErrUsage = errors.New("usage: shampoo guard <transition> | shampoo hook <transition> | shampoo next | shampoo review [--resolve <id> accepted|declined | --dispute <id>] | shampoo policies [--json] | shampoo ask | shampoo init")
 
 //sumtype:decl
 type Command interface{ command() }
@@ -28,6 +28,8 @@ type Resolve struct {
 	ID         int
 	Resolution review.Resolution
 }
+
+type Dispute struct{ ID int }
 
 type Policies struct{}
 
@@ -47,6 +49,7 @@ func (PoliciesHook) command() {}
 func (Next) command()         {}
 func (Review) command()       {}
 func (Resolve) command()      {}
+func (Dispute) command()      {}
 func (Policies) command()     {}
 func (Ask) command()          {}
 func (Init) command()         {}
@@ -70,6 +73,13 @@ func Parse(args []string) (Command, error) {
 			return nil, fmt.Errorf("shampoo review: %w", err)
 		}
 		return Resolve{ID: id, Resolution: resolution}, nil
+	}
+	if len(args) == 3 && args[0] == "review" && args[1] == "--dispute" {
+		id, err := strconv.Atoi(args[2])
+		if err != nil {
+			return nil, fmt.Errorf("shampoo review: finding id %q is not a number", args[2])
+		}
+		return Dispute{ID: id}, nil
 	}
 	if len(args) == 2 && args[0] == "policies" && args[1] == "--json" {
 		return PoliciesHook{}, nil

@@ -26,6 +26,8 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with review, resolve and an id that is not a number then returns an error", args: []string{"review", "--resolve", "two", "accepted"}, wantErr: true},
 		{name: "when Parse with review, resolve and an unknown resolution then returns an error", args: []string{"review", "--resolve", "2", "ignored"}, wantErr: true},
 		{name: "when Parse with review, resolve and no resolution then returns an error", args: []string{"review", "--resolve", "2"}, wantErr: true},
+		{name: "when Parse with review, dispute and an id then returns disputing the finding", args: []string{"review", "--dispute", "2"}, want: Dispute{ID: 2}},
+		{name: "when Parse with review, dispute and an id that is not a number then returns an error", args: []string{"review", "--dispute", "two"}, wantErr: true},
 		{name: "when Parse with policies then returns policies", args: []string{"policies"}, want: Policies{}},
 		{name: "when Parse with ask then returns ask", args: []string{"ask"}, want: Ask{}},
 		{name: "when Parse with init then returns init", args: []string{"init"}, want: Init{}},

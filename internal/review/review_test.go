@@ -22,6 +22,7 @@ func TestParse(t *testing.T) {
 		change      Change
 		checks      []Check
 		severities  []Severity
+		previous    Findings
 		data        string
 		want        Findings
 		wantErr     bool
@@ -57,12 +58,22 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a supplied check that finds a violation then returns an error naming it", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return []string{"a supplied violation"} }}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "task", Fields: []string{"title", "cases"}}, {Name: "imo", Fields: []string{"alternative", "tradeoff"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`a supplied violation`}},
 		{name: "when Parse with a supplied check that finds nothing then returns the finding", policies: marked, maxLength: 500, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return nil }}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "task", Fields: []string{"title", "cases"}}, {Name: "imo", Fields: []string{"alternative", "tradeoff"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `"}]}`, want: Findings{Nit{ID: 1, Fix: text}}},
 		{name: "when Parse with a finding of a severity not in use then returns an error naming it and those in use", policies: marked, maxLength: 500, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{"findings": [{"severity": "imo", "alternative": "` + text + `", "tradeoff": "` + text + `"}]}`, wantErr: true, wantMessage: []string{`finding 1 has severity "imo", which is not one of must, nit`}},
+		{name: "when Parse with a must finding repeating a must finding of the previous review then returns it repeating", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 2}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}}, Evidence: text, Fix: text, Repeats: 2}}},
+		{name: "when Parse with a must finding repeating a disputed must finding then returns it kept", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text, Status: Disputed{Reason: Dispute(text)}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 2}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}}, Evidence: text, Fix: text, Status: Kept{}, Repeats: 2}}},
+		{name: "when Parse with a must finding repeating an id absent from the previous review then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 3}]}`, wantErr: true, wantMessage: []string{`finding 1 repeats 3, which is not a must finding of the previous review`}},
+		{name: "when Parse with a must finding repeating a finding other than must then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Nit{ID: 2, Fix: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 2}]}`, wantErr: true, wantMessage: []string{`finding 1 repeats 2, which is not a must finding of the previous review`}},
+		{name: "when Parse with a must finding repeating with no previous review then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 1}]}`, wantErr: true, wantMessage: []string{`finding 1 repeats 1, which is not a must finding of the previous review`}},
+		{name: "when Parse with a finding other than must repeating a finding then returns an error naming the field", policies: marked, maxLength: 500, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "nit", "fix": "` + text + `", "repeats": 2}]}`, wantErr: true, wantMessage: []string{`finding 1 of severity nit has repeats, which is not one of its fields fix`}},
+		{name: "when Parse with a must finding repeating a kept must finding then returns it kept", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text, Status: Kept{}}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 2}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}}, Evidence: text, Fix: text, Status: Kept{}, Repeats: 2}}},
+		{name: "when Parse with a must finding repeating a finding then returns it without applying the supplied checks", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, checks: []Check{func(int, Severity, map[string]json.RawMessage) []string { return []string{"a supplied violation"} }}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 2}]}`, want: Findings{Must{ID: 1, Policy: "functions", At: []Location{Added{File: "main.go", Line: 3}}, Evidence: text, Fix: text, Repeats: 2}}},
+		{name: "when Parse with a must finding repeating a text then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": "x"}]}`, wantErr: true, wantMessage: []string{`finding 1 repeats "x", which is not a must finding of the previous review`}},
+		{name: "when Parse with a must finding repeating a fraction then returns an error naming it", policies: marked, maxLength: 500, change: Change{Added: map[string][]int{"main.go": {3}}}, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "nit", Fields: []string{"fix"}}}, previous: Findings{Must{ID: 2, Policy: "functions", Evidence: text}}, data: `{"findings": [{"severity": "must", "policy": "functions", "at": [{"file": "main.go", "line": 3}], "evidence": "` + text + `", "fix": "` + text + `", "repeats": 1.5}]}`, wantErr: true, wantMessage: []string{`finding 1 repeats 1.5, which is not a must finding of the previous review`}},
 		{name: "when Parse with no findings field then returns an error", policies: marked, maxLength: 500, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "task", Fields: []string{"title", "cases"}}, {Name: "imo", Fields: []string{"alternative", "tradeoff"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{}`, wantErr: true, wantMessage: []string{`no findings`}},
 		{name: "when Parse with invalid JSON then returns an error", policies: marked, maxLength: 500, severities: []Severity{{Name: "must", Fields: []string{"policy", "at", "evidence", "fix"}}, {Name: "task", Fields: []string{"title", "cases"}}, {Name: "imo", Fields: []string{"alternative", "tradeoff"}}, {Name: "nit", Fields: []string{"fix"}}}, data: `{`, wantErr: true, wantMessage: []string{`invalid review`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change, Checks: tt.checks, Severities: tt.severities})
+			got, err := Parse([]byte(tt.data), Rules{Policies: tt.policies, MaxLength: tt.maxLength, Change: tt.change, Checks: tt.checks, Severities: tt.severities, Previous: tt.previous})
 
 			if tt.wantErr && err == nil {
 				t.Errorf("got %#v, want an error with %q", got, tt.wantMessage)
@@ -93,6 +104,33 @@ func TestParseResolution(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := ParseResolution(tt.s)
+
+			if tt.wantErr != (err != nil) || got != tt.want {
+				t.Errorf("got %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseDispute(t *testing.T) {
+	reason := rand.Text()
+	tests := []struct {
+		name      string
+		data      string
+		maxLength int
+		want      Dispute
+		wantErr   bool
+	}{
+		{name: "when ParseDispute with a reason then returns it", data: `{"reason": "` + reason + `"}`, maxLength: 26, want: Dispute(reason)},
+		{name: "when ParseDispute with a reason longer than the limit then returns an error", data: `{"reason": "` + reason + `"}`, maxLength: 25, wantErr: true},
+		{name: "when ParseDispute with an empty reason then returns an error", data: `{"reason": ""}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with a blank reason then returns an error", data: `{"reason": " "}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with no reason then returns an error", data: `{}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with no JSON then returns an error", data: reason, maxLength: 26, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseDispute([]byte(tt.data), tt.maxLength)
 
 			if tt.wantErr != (err != nil) || got != tt.want {
 				t.Errorf("got %q, %v, want %q", got, err, tt.want)
@@ -182,19 +220,19 @@ func TestLate(t *testing.T) {
 		before Change
 		since  Change
 		id     int
-		at     string
+		fields map[string]json.RawMessage
 		want   int
 	}{
-		{name: "when Late with a finding only at a line untouched since the previous review then returns a violation", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, at: `[{"file": "main.go", "line": 1}]`, want: 1},
-		{name: "when Late with a finding also at a line changed since the previous review then returns none", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, at: `[{"file": "main.go", "line": 1}, {"file": "main.go", "line": 2}]`, want: 0},
-		{name: "when Late with a finding at a line removed before the previous review then returns a violation", before: Change{Removed: map[string][]int{"README.md": {1}}}, id: 1, at: `[{"file": "README.md", "line": 1, "side": "old"}]`, want: 1},
-		{name: "when Late with a finding at a line removed since the previous review then returns none", id: 1, at: `[{"file": "README.md", "line": 1, "side": "old"}]`, want: 0},
-		{name: "when Late with a finding at a commit then returns none", id: 1, at: `[{"commit": "abc1234"}]`, want: 0},
-		{name: "when Late with a finding at no location then returns none", id: 1, at: `[]`, want: 0},
+		{name: "when Late with a finding only at a line untouched since the previous review then returns a violation", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[{"file": "main.go", "line": 1}]`)}, want: 1},
+		{name: "when Late with a finding also at a line changed since the previous review then returns none", since: Change{Added: map[string][]int{"main.go": {2}}}, id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[{"file": "main.go", "line": 1}, {"file": "main.go", "line": 2}]`)}, want: 0},
+		{name: "when Late with a finding at a line removed before the previous review then returns a violation", before: Change{Removed: map[string][]int{"README.md": {1}}}, id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[{"file": "README.md", "line": 1, "side": "old"}]`)}, want: 1},
+		{name: "when Late with a finding at a line removed since the previous review then returns none", id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[{"file": "README.md", "line": 1, "side": "old"}]`)}, want: 0},
+		{name: "when Late with a finding at a commit then returns none", id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[{"commit": "abc1234"}]`)}, want: 0},
+		{name: "when Late with a finding at no location then returns none", id: 1, fields: map[string]json.RawMessage{"at": json.RawMessage(`[]`)}, want: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Late(tt.before, tt.since)(tt.id, Severity{}, map[string]json.RawMessage{"at": json.RawMessage(tt.at)})
+			got := Late(tt.before, tt.since)(tt.id, Severity{}, tt.fields)
 
 			if len(got) != tt.want {
 				t.Errorf("got %q, want %d violations", got, tt.want)

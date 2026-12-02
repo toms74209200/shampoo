@@ -115,6 +115,25 @@ func ParseResolution(s string) (Resolution, error) {
 	return Resolution(s), nil
 }
 
+type Dispute string
+
+func ParseDispute(data []byte, maxLength int) (Dispute, error) {
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return "", fmt.Errorf("%w: a dispute is read as {\"reason\": \"...\"}: %v", ErrInvalid, err)
+	}
+	length := utf8.RuneCountInString(input.Reason)
+	switch {
+	case strings.TrimSpace(input.Reason) == "":
+		return "", fmt.Errorf("%w: a dispute has no reason; give it as {\"reason\": \"...\"}", ErrInvalid)
+	case length > maxLength:
+		return "", fmt.Errorf("%w: the reason of a dispute has %d characters, more than %d", ErrInvalid, length, maxLength)
+	}
+	return Dispute(input.Reason), nil
+}
+
 type Change struct {
 	Added   map[string][]int
 	Removed map[string][]int
@@ -169,7 +188,19 @@ type Must struct {
 	At       []Location
 	Evidence string
 	Fix      string
+	Status   Status
+	Repeats  int
 }
+
+//sumtype:decl
+type Status interface{ status() }
+
+type Disputed struct{ Reason Dispute }
+
+type Kept struct{}
+
+func (Disputed) status() {}
+func (Kept) status()     {}
 
 type Task struct {
 	ID         int
@@ -210,6 +241,9 @@ type entry struct {
 	Alternative string     `json:"alternative,omitempty"`
 	Tradeoff    string     `json:"tradeoff,omitempty"`
 	Resolution  Resolution `json:"resolution,omitempty"`
+	Dispute     Dispute    `json:"dispute,omitempty"`
+	Repeats     int        `json:"repeats,omitempty"`
+	Kept        bool       `json:"kept,omitempty"`
 }
 
 func (f Findings) MarshalJSON() ([]byte, error) {
@@ -217,7 +251,14 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix})
+			e := entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Repeats: finding.Repeats}
+			switch status := finding.Status.(type) {
+			case Disputed:
+				e.Dispute = status.Reason
+			case Kept:
+				e.Kept = true
+			}
+			entries = append(entries, e)
 		case Task:
 			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
 		case Imo:
@@ -242,7 +283,14 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 					at = append(at, location)
 				}
 			}
-			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix}
+			var status Status
+			switch {
+			case e.Kept:
+				status = Kept{}
+			case e.Dispute != "":
+				status = Disputed{Reason: e.Dispute}
+			}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Status: status, Repeats: e.Repeats}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {
@@ -299,6 +347,7 @@ type Rules struct {
 	Change     Change
 	Checks     []Check
 	Severities []Severity
+	Previous   Findings
 }
 
 func Parse(data []byte, rules Rules) (Findings, error) {
@@ -339,7 +388,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			var extra []string
 			for field := range fields {
-				if field != "severity" && !slices.Contains(severity.Fields, field) {
+				if field != "severity" && (field != "repeats" || severity.Name != "must") && !slices.Contains(severity.Fields, field) {
 					extra = append(extra, fmt.Sprintf("finding %d of severity %s has %s, which is not one of its fields %s", id, severity.Name, field, strings.Join(severity.Fields, ", ")))
 				}
 			}
@@ -414,7 +463,12 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			return nil
 		},
 	}
-	checks = append(checks, rules.Checks...)
+	musts := map[int]Must{}
+	for _, finding := range rules.Previous {
+		if must, ok := finding.(Must); ok {
+			musts[must.ID] = must
+		}
+	}
 	var entries []map[string]json.RawMessage
 	var violations []string
 	for i, fields := range *review.Findings {
@@ -435,6 +489,24 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		}
 		identified := maps.Clone(fields)
 		identified["id"] = json.RawMessage(fmt.Sprint(id))
+		raw, repeating := fields["repeats"]
+		var repeated int
+		decoded := json.Unmarshal(raw, &repeated) == nil
+		previous, found := musts[repeated]
+		switch {
+		case !repeating:
+			for _, check := range rules.Checks {
+				violations = append(violations, check(id, rules.Severities[at], fields)...)
+			}
+		case name != "must":
+		case !decoded || !found:
+			violations = append(violations, fmt.Sprintf("finding %d repeats %s, which is not a must finding of the previous review of the task", id, raw))
+		default:
+			switch previous.Status.(type) {
+			case Disputed, Kept:
+				identified["kept"] = json.RawMessage("true")
+			}
+		}
 		entries = append(entries, identified)
 	}
 	if len(violations) > 0 {

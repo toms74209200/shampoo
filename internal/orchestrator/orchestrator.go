@@ -358,7 +358,7 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 		return rule.WorkflowFailure, "", err
 	}
 	checks := map[bool][]review.Check{true: {review.Late(review.ParseChange(before, nil), review.ParseChange(since, nil))}}[options.NoLateMust]
-	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks, Severities: options.Severities})
+	findings, err := review.Parse(data, review.Rules{Policies: policies, MaxLength: options.MaxCommentLength, Change: review.ParseChange(patch, commits), Checks: checks, Severities: options.Severities, Previous: spans.Findings})
 	if err != nil {
 		return rule.WorkflowFailure, "", err
 	}
@@ -412,6 +412,44 @@ func Resolve(dir string, id int, resolution review.Resolution) error {
 			return nil, err
 		}
 		return json.Marshal(resolved)
+	})
+}
+
+func Dispute(dir string, id int, stdin io.Reader) error {
+	repo, err := git.Open(dir)
+	if err != nil {
+		return err
+	}
+	data, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
+	if err != nil {
+		return err
+	}
+	options, err := settings.Parse(data)
+	if err != nil {
+		return err
+	}
+	input, err := io.ReadAll(stdin)
+	if err != nil {
+		return err
+	}
+	dispute, err := review.ParseDispute(input, options.MaxCommentLength)
+	if err != nil {
+		return err
+	}
+	branch, err := repo.Branch()
+	if err != nil {
+		return err
+	}
+	return files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
+		record, err := next.ParseRecord(data)
+		if err != nil {
+			return nil, err
+		}
+		disputed, err := record.Disputed(branch, id, dispute)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(disputed)
 	})
 }
 

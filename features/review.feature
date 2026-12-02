@@ -665,7 +665,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:14372b677ef0
   Scenario: A disputed must finding is reviewed again without a change
     Given a policy "functions" for review
@@ -677,7 +676,6 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has the must finding "a wrapper used once" disputed because "the wrapper is a parse function"
 
-  @skip
   @sha:6e0f42121abc
   Scenario: A must finding neither disputed nor changed is still to be fixed
     Given a policy "functions" for review
@@ -687,7 +685,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "continue"
 
-  @skip
   @sha:14cdbbe999b7
   Scenario: A dispute is recorded
     Given a policy "functions" for review
@@ -696,7 +693,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" because "the wrapper is a parse function"
     Then the exit code is 0
 
-  @skip
   @sha:9ffb802c17da
   Scenario Outline: A dispute of a finding other than must is rejected
     Given a policy "functions" for review
@@ -711,7 +707,6 @@ Feature: Review a task against its policies
       | imo      |
       | nit      |
 
-  @skip
   @sha:0968995f8517
   Scenario: A dispute without a reason is rejected
     Given a policy "functions" for review
@@ -720,7 +715,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" without a reason
     Then the exit code is 2
 
-  @skip
   @sha:25ae471f543b
   Scenario: A dispute with a reason longer than the limit is rejected
     Given a policy "functions" for review
@@ -730,7 +724,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" because "a parse function"
     Then the exit code is 2
 
-  @skip
   @sha:a6ad70c181ac
   Scenario: A must finding already disputed cannot be disputed again before the next review
     Given a policy "functions" for review
@@ -740,7 +733,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" because "the wrapper is a deep module"
     Then the exit code is 2
 
-  @skip
   @sha:3a6d21a93dc3
   Scenario: A dispute of an id that names no finding is rejected
     Given a policy "functions" for review
@@ -749,7 +741,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 2" because "the wrapper is a parse function"
     Then the exit code is 2
 
-  @skip
   @sha:feec9d0d33ed
   Scenario: Disputes count toward the reviews of a task
     Given a policy "functions" for review
@@ -764,7 +755,6 @@ Feature: Review a task against its policies
     Then the next action is "repair-harness"
     And the next action has the policies "functions"
 
-  @skip
   @sha:972b809b1eba
   Scenario: A dispute the next review withdraws lets the task open a pull request
     Given a policy "functions" for review
@@ -776,7 +766,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "open-pr"
 
-  @skip
   @sha:124c327f6fd9
   Scenario: A must finding kept after a dispute is recorded although its lines are unchanged
     Given a policy "functions" for review
@@ -786,7 +775,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" repeating the finding 1
     Then the exit code is 0
 
-  @skip
   @sha:01cc58be0003
   Scenario: A must finding kept after a dispute cannot be disputed again
     Given a policy "functions" for review
@@ -797,7 +785,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" because "the wrapper is still a parse function"
     Then the exit code is 2
 
-  @skip
   @sha:3c82d08e4a99
   Scenario: A must finding left unfixed is recorded again although its lines are unchanged
     Given a policy "functions" for review
@@ -808,7 +795,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" repeating the finding 1
     Then the exit code is 0
 
-  @skip
   @sha:98da93799fbb
   Scenario: A must finding repeating an id absent from the previous review is rejected
     Given a policy "functions" for review
@@ -821,7 +807,6 @@ Feature: Review a task against its policies
     And stderr contains "repeats"
     And the review is not recorded
 
-  @skip
   @sha:5a24cdc6a0c3
   Scenario Outline: A finding other than must repeating a finding is rejected
     Given a policy "functions" for review
@@ -840,7 +825,6 @@ Feature: Review a task against its policies
       | imo      |
       | nit      |
 
-  @skip
   @sha:4c942919998e
   Scenario: A must finding repeating what is not a must finding of the previous review is rejected
     Given a policy "functions" for review
