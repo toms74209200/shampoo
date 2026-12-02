@@ -438,7 +438,7 @@ func Decide(s State) Action {
 		return Action{Action: "hand-to-human", Branch: s.Branch}
 	case Done:
 		meanings := map[string]string{
-			"must": "the change breaks a policy. `at` lists where in the change: lines of a file, {\"file\": \"<path>\", \"line\": <n>} (with \"side\": \"old\" for a removed line), or commits, {\"commit\": \"<sha>\"} (with \"body-line\": <n> for a line of its body). What lies outside the change is not a must finding",
+			"must": "the change breaks a policy. `at` lists where in the change: lines of a file, {\"file\": \"<path>\", \"line\": <n>} (with \"side\": \"old\" for a removed line), or commits, {\"commit\": \"<sha>\"} (with \"body-line\": <n> for a line of its body). What lies outside the change is not a must finding, unless the change causes it: then `caused_by` lists the locations in the change that cause it, like those of `at`",
 			"task": "a case outside what makes the task done",
 			"imo":  "another design",
 			"nit":  "wording or layout",

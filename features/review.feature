@@ -665,7 +665,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:3123cd4c005e
   Scenario: A must finding at an unchanged line caused by a line of the change is recorded
     Given a policy "functions" for review
@@ -673,7 +672,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by line 1 of "main.go"
     Then the exit code is 0
 
-  @skip
   @sha:585d97e92287
   Scenario: A must finding caused by a line outside the change is rejected
     Given a policy "functions" for review
@@ -683,7 +681,6 @@ Feature: Review a task against its policies
     And stderr contains "caused_by"
     And the review is not recorded
 
-  @skip
   @sha:0fd2feb59013
   Scenario: A must finding caused by a line of the change and a line outside it is rejected
     Given a policy "functions" for review
@@ -693,7 +690,6 @@ Feature: Review a task against its policies
     And stderr contains "caused_by"
     And the review is not recorded
 
-  @skip
   @sha:035bc9f95171
   Scenario: A must finding with an empty cause is rejected
     Given a policy "functions" for review
@@ -703,7 +699,6 @@ Feature: Review a task against its policies
     And stderr contains "caused_by"
     And the review is not recorded
 
-  @skip
   @sha:426c5d4723ef
   Scenario: A must finding caused by a commit of the change is recorded
     Given a policy "functions" for review
@@ -712,7 +707,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by the latest commit
     Then the exit code is 0
 
-  @skip
   @sha:cc273dbf807e
   Scenario: A must finding caused by a removed line of the change is recorded
     Given a policy "functions" for review
@@ -721,7 +715,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go" caused by the removed line 1 of "README.md"
     Then the exit code is 0
 
-  @skip
   @sha:133a06f228f3
   Scenario Outline: A finding other than must with a cause is rejected
     Given a policy "functions" for review
@@ -737,7 +730,6 @@ Feature: Review a task against its policies
       | imo      |
       | nit      |
 
-  @skip
   @sha:84421ed1c439
   Scenario: A must finding caused by a line the changes since the previous review did not touch is rejected as late
     Given a policy "functions" for review
@@ -750,7 +742,6 @@ Feature: Review a task against its policies
     And stderr contains "late"
     And the review is not recorded
 
-  @skip
   @sha:0a0e867b71b0
   Scenario: A must finding with a cause that repeats a finding is not rejected as late
     Given a policy "functions" for review
@@ -761,7 +752,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by line 1 of "main.go" repeating the finding 1
     Then the exit code is 0
 
-  @skip
   @sha:c0b0aeccfc9c
   Scenario: A must finding caused by a line changed since the previous review is recorded
     Given a policy "functions" for review

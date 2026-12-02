@@ -190,6 +190,7 @@ type Must struct {
 	Fix      string
 	Status   Status
 	Repeats  int
+	CausedBy []Location
 }
 
 //sumtype:decl
@@ -244,6 +245,7 @@ type entry struct {
 	Dispute     Dispute    `json:"dispute,omitempty"`
 	Repeats     int        `json:"repeats,omitempty"`
 	Kept        bool       `json:"kept,omitempty"`
+	CausedBy    []place    `json:"caused_by,omitempty"`
 }
 
 func (f Findings) MarshalJSON() ([]byte, error) {
@@ -251,7 +253,7 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			e := entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Repeats: finding.Repeats}
+			e := entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Repeats: finding.Repeats, CausedBy: places(finding.CausedBy)}
 			switch status := finding.Status.(type) {
 			case Disputed:
 				e.Dispute = status.Reason
@@ -283,6 +285,12 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 					at = append(at, location)
 				}
 			}
+			var causes []Location
+			for _, p := range e.CausedBy {
+				if location, err := p.parse(); err == nil {
+					causes = append(causes, location)
+				}
+			}
 			var status Status
 			switch {
 			case e.Kept:
@@ -290,7 +298,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 			case e.Dispute != "":
 				status = Disputed{Reason: e.Dispute}
 			}
-			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Status: status, Repeats: e.Repeats}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Status: status, Repeats: e.Repeats, CausedBy: causes}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {
@@ -314,8 +322,12 @@ type Check func(id int, severity Severity, fields map[string]json.RawMessage) []
 
 func Late(before, since Change) Check {
 	return func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+		field := "at"
+		if _, caused := fields["caused_by"]; caused {
+			field = "caused_by"
+		}
 		var placed []place
-		_ = json.Unmarshal(fields["at"], &placed)
+		_ = json.Unmarshal(fields[field], &placed)
 		for _, p := range placed {
 			location, err := p.parse()
 			if err != nil {
@@ -388,7 +400,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			var extra []string
 			for field := range fields {
-				if field != "severity" && (field != "repeats" || severity.Name != "must") && !slices.Contains(severity.Fields, field) {
+				if field != "severity" && ((field != "repeats" && field != "caused_by") || severity.Name != "must") && !slices.Contains(severity.Fields, field) {
 					extra = append(extra, fmt.Sprintf("finding %d of severity %s has %s, which is not one of its fields %s", id, severity.Name, field, strings.Join(severity.Fields, ", ")))
 				}
 			}
@@ -426,27 +438,42 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			return long
 		},
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
-			var placed []place
-			_ = json.Unmarshal(fields["at"], &placed)
+			_, caused := fields["caused_by"]
+			caused = caused && severity.Name == "must"
+			named := map[string]string{"at": "is at", "caused_by": "names in caused_by"}
+			hint := map[string]string{"at": "; what lies outside the change is a task finding, unless the change causes it and caused_by names where", "caused_by": ""}
 			var outside []string
-			for i, p := range placed {
-				location, err := p.parse()
-				if err != nil {
-					outside = append(outside, fmt.Sprintf("finding %d has location %d that is not one: %v", id, i+1, err))
-					continue
-				}
-				switch location := location.(type) {
-				case Added:
-					if !slices.Contains(change.Added[location.File], location.Line) {
-						outside = append(outside, fmt.Sprintf("finding %d is at line %d of %s, which the change has not added; what lies outside the change is a task finding", id, location.Line, location.File))
+			if raw := bytes.TrimSpace(fields["caused_by"]); caused && (len(raw) == 0 || slices.Contains([]string{`[]`, `null`}, string(raw))) {
+				outside = append(outside, fmt.Sprintf("finding %d has caused_by without a location; it names one or more locations in the change that cause the finding", id))
+			}
+			for _, located := range []struct {
+				field  string
+				inside bool
+			}{{"at", !caused}, {"caused_by", caused}} {
+				var placed []place
+				_ = json.Unmarshal(fields[located.field], &placed)
+				for i, p := range placed {
+					location, err := p.parse()
+					if err != nil {
+						outside = append(outside, fmt.Sprintf("finding %d has %s location %d that is not one: %v", id, located.field, i+1, err))
+						continue
 					}
-				case Removed:
-					if !slices.Contains(change.Removed[location.File], location.Line) {
-						outside = append(outside, fmt.Sprintf("finding %d is at line %d of %s, which the change has not removed; what lies outside the change is a task finding", id, location.Line, location.File))
+					if !located.inside {
+						continue
 					}
-				case Commit:
-					if !slices.ContainsFunc(change.Commits, func(commit string) bool { return strings.HasPrefix(commit, location.SHA) }) {
-						outside = append(outside, fmt.Sprintf("finding %d is at commit %s, which is not a commit of the change", id, location.SHA))
+					switch location := location.(type) {
+					case Added:
+						if !slices.Contains(change.Added[location.File], location.Line) {
+							outside = append(outside, fmt.Sprintf("finding %d %s line %d of %s, which the change has not added%s", id, named[located.field], location.Line, location.File, hint[located.field]))
+						}
+					case Removed:
+						if !slices.Contains(change.Removed[location.File], location.Line) {
+							outside = append(outside, fmt.Sprintf("finding %d %s line %d of %s, which the change has not removed%s", id, named[located.field], location.Line, location.File, hint[located.field]))
+						}
+					case Commit:
+						if !slices.ContainsFunc(change.Commits, func(commit string) bool { return strings.HasPrefix(commit, location.SHA) }) {
+							outside = append(outside, fmt.Sprintf("finding %d %s commit %s, which is not a commit of the change", id, named[located.field], location.SHA))
+						}
 					}
 				}
 			}
