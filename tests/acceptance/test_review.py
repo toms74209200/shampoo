@@ -291,6 +291,63 @@ def given_commits_remade(workspace):
     subprocess.run(["git", "-C", str(workspace), "commit", "--amend", "--quiet", "--message", "made again"], check=True)
 
 
+@given("the commits are squashed")
+def given_commits_squashed(workspace, default_branch):
+    git = ["git", "-C", str(workspace)]
+    subprocess.run([*git, "reset", "--soft", default_branch], check=True)
+    subprocess.run([*git, "commit", "--quiet", "--message", "squashed"], check=True)
+
+
+def change_of(workspace, run_result) -> str:
+    change = next_action(run_result).get("change") or {}
+    result = subprocess.run(
+        ["git", "-C", str(workspace), "diff", "--name-only", change.get("from", ""), change.get("to", "")],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"cannot diff the change {change!r}: {result.stderr!r}"
+    return result.stdout
+
+
+@then(parsers.parse('the change of the next action shows "{path}"'))
+def then_change_shows(workspace, run_result, path):
+    got = change_of(workspace, run_result)
+    assert path in got.splitlines(), f"got changed files {got!r}"
+
+
+@then(parsers.parse('the change of the next action does not show "{path}"'))
+def then_change_does_not_show(workspace, run_result, path):
+    got = change_of(workspace, run_result)
+    assert path not in got.splitlines(), f"got changed files {got!r}"
+
+
+@then(parsers.re(rf'the next action has the {SEVERITY} finding "(?P<text>[^"]+)" resolved as (?P<resolution>accepted|declined)'))
+def then_other_finding_resolved(run_result, severity, text, resolution):
+    findings = next_action(run_result).get("findings") or []
+    got = [f for f in findings if f.get("severity") == severity and text_of(f) == text and f.get("resolution") == resolution]
+    assert len(got) == 1, f"got findings {findings!r}"
+
+
+@then("the prompt of the next action contains the change of the next action")
+def then_prompt_contains_change(run_result):
+    action = next_action(run_result)
+    change = action.get("change") or {}
+    command = f"git diff {change.get('from')} {change.get('to')}"
+    assert command in action.get("prompt", ""), f"expected {command!r} in the prompt {action.get('prompt')!r}"
+
+
+@then(parsers.parse('the prompt of the next action contains "{text}"'))
+def then_prompt_contains(run_result, text):
+    got = next_action(run_result).get("prompt", "")
+    assert text in got, f"expected {text!r} in the prompt {got!r}"
+
+
+@then(parsers.parse('the prompt of the next action does not contain "{text}"'))
+def then_prompt_does_not_contain(run_result, text):
+    got = next_action(run_result).get("prompt", "")
+    assert text not in got, f"expected no {text!r} in the prompt {got!r}"
+
+
 def dispute(workspace, shampoo_binary, fake_bin, finding_id: int, reason: str):
     return run_shampoo(workspace, shampoo_binary, fake_bin, f"shampoo review --dispute {finding_id}", stdin=json.dumps({"reason": reason}))
 

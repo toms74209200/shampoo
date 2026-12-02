@@ -65,6 +65,94 @@ Feature: Review a task against its policies
     Then the next action is "review"
     And the next action has the requirement "model" "claude-opus-5-5"
 
+  @skip
+  Scenario: The review is told the change of the task as two trees
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the change of the next action shows "main.go"
+    And the next action has no findings
+
+  @skip
+  Scenario: A review again is told only the change since the previous review
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the change of the next action shows "lib.go"
+    And the change of the next action does not show "main.go"
+
+  @skip
+  Scenario: A review again is told the change since the previous review when the commits are remade
+    Given a policy "functions" for review
+    And the changes are committed
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And a changed file "lib.go"
+    And the changes are committed
+    And the commits are squashed
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the change of the next action shows "lib.go"
+    And the change of the next action does not show "main.go"
+
+  @skip
+  Scenario: A review again is told the findings of the previous review and their resolutions
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions" and a nit finding "a typo in the help"
+    And the finding 2 is resolved as declined
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the next action has the must finding "a wrapper used once" on policy "functions"
+    And the next action has the nit finding "a typo in the help" resolved as declined
+
+  @skip
+  Scenario: The prompt for the reviewing agent carries the review
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the prompt of the next action contains the change of the next action
+    And the prompt of the next action contains "functions"
+    And the prompt of the next action contains "shampoo review"
+
+  @skip
+  Scenario: The prompt for a review again carries the findings of the previous review
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found a must finding "a wrapper used once" on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the prompt of the next action contains the change of the next action
+    And the prompt of the next action contains "a wrapper used once"
+
+  @skip
+  Scenario: The prompt names only the severities in use and their fields
+    Given a policy "functions" for review
+    And settings using the severities "must, nit"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next"
+    Then the next action is "review"
+    And the prompt of the next action contains "evidence"
+    And the prompt of the next action does not contain "tradeoff"
+
   @sha:54aa1d251b95
   Scenario: A review with a must finding sends the task back with it
     Given a policy "functions" for review
