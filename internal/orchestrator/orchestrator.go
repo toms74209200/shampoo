@@ -415,6 +415,44 @@ func Resolve(dir string, id int, resolution review.Resolution) error {
 	})
 }
 
+func Dispute(dir string, id int, stdin io.Reader) error {
+	repo, err := git.Open(dir)
+	if err != nil {
+		return err
+	}
+	data, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
+	if err != nil {
+		return err
+	}
+	options, err := settings.Parse(data)
+	if err != nil {
+		return err
+	}
+	input, err := io.ReadAll(stdin)
+	if err != nil {
+		return err
+	}
+	dispute, err := review.ParseDispute(input, options.MaxCommentLength)
+	if err != nil {
+		return err
+	}
+	branch, err := repo.Branch()
+	if err != nil {
+		return err
+	}
+	return files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
+		record, err := next.ParseRecord(data)
+		if err != nil {
+			return nil, err
+		}
+		disputed, err := record.Disputed(branch, id, dispute)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(disputed)
+	})
+}
+
 type Setup struct {
 	Written []string `json:"written"`
 	Kept    []string `json:"kept"`

@@ -11,6 +11,8 @@ const HelpText = `Usage: shampoo <command> [args]
   shampoo review              Record a review of the tree (JSON stdin)
   shampoo review --resolve <id> accepted|declined
                               Resolve a finding other than must
+  shampoo review --dispute <id>
+                              Dispute a must finding (reason as JSON stdin)
   shampoo help                Print what commands do (also -h, --help)
   shampoo version             Print build version (also -v, --version)
 `

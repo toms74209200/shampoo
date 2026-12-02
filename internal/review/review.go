@@ -115,6 +115,25 @@ func ParseResolution(s string) (Resolution, error) {
 	return Resolution(s), nil
 }
 
+type Dispute string
+
+func ParseDispute(data []byte, maxLength int) (Dispute, error) {
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return "", fmt.Errorf("%w: a dispute is read as {\"reason\": \"...\"}: %v", ErrInvalid, err)
+	}
+	length := utf8.RuneCountInString(input.Reason)
+	switch {
+	case strings.TrimSpace(input.Reason) == "":
+		return "", fmt.Errorf("%w: a dispute has no reason; give it as {\"reason\": \"...\"}", ErrInvalid)
+	case length > maxLength:
+		return "", fmt.Errorf("%w: the reason of a dispute has %d characters, more than %d", ErrInvalid, length, maxLength)
+	}
+	return Dispute(input.Reason), nil
+}
+
 type Change struct {
 	Added   map[string][]int
 	Removed map[string][]int
@@ -169,6 +188,7 @@ type Must struct {
 	At       []Location
 	Evidence string
 	Fix      string
+	Dispute  Dispute
 }
 
 type Task struct {
@@ -210,6 +230,7 @@ type entry struct {
 	Alternative string     `json:"alternative,omitempty"`
 	Tradeoff    string     `json:"tradeoff,omitempty"`
 	Resolution  Resolution `json:"resolution,omitempty"`
+	Dispute     Dispute    `json:"dispute,omitempty"`
 }
 
 func (f Findings) MarshalJSON() ([]byte, error) {
@@ -217,7 +238,7 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix})
+			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Dispute: finding.Dispute})
 		case Task:
 			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
 		case Imo:
@@ -242,7 +263,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 					at = append(at, location)
 				}
 			}
-			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Dispute: e.Dispute}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {

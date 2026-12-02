@@ -48,6 +48,7 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with a review with findings on the current tree then returns editing with them", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}, Convergence: budget.Converging{}}, want: Settled{State: Editing{Branch: branch, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}}},
 		{name: "when Parse with a review with findings on an earlier tree then returns done to review again", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Base: base, Record: &Record{Branch: branch, Tree: other, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}}, want: Settled{State: Done{Branch: branch, Policies: []string{"functions"}, Change: Span{From: other, To: tree}, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}}},
 		{name: "when Parse with a review with findings on the same tree and earlier commits then returns done to review again", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Head: second, Base: base, Record: &Record{Branch: branch, Tree: tree, Commit: first, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}, Convergence: budget.Converging{}}, want: Settled{State: Done{Branch: branch, Policies: []string{"functions"}, Change: Span{From: tree, To: tree}, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}}},
+		{name: "when Parse with a disputed must finding on the same tree and commit then returns done to review again", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Head: first, Base: base, Record: &Record{Branch: branch, Tree: tree, Commit: first, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url, Dispute: review.Dispute(older)}}}, Convergence: budget.Converging{}}, want: Settled{State: Done{Branch: branch, Policies: []string{"functions"}, Change: Span{From: tree, To: tree}, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url, Dispute: review.Dispute(older)}}}}},
 		{name: "when Parse with a review with findings on the same tree and commit then returns editing with them", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Head: first, Record: &Record{Branch: branch, Tree: tree, Commit: first, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}, Convergence: budget.Converging{}}, want: Settled{State: Editing{Branch: branch, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}}}}},
 		{name: "when Parse with a review without findings on an earlier tree then returns ready", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Record: &Record{Branch: branch, Tree: other}}, want: Settled{State: Ready{Branch: branch}}},
 		{name: "when Parse with findings that diverge then returns repairing their policies once each", observation: Observation{Source: source, SourceFound: true, Branch: branch, Tree: tree, Verdict: rule.Outcome("pass"), Policies: []policy.Policy{{ID: "functions", Review: true}}, Record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{Policy: "functions", Evidence: url}, review.Must{Policy: "tests", Evidence: url}, review.Must{Policy: "functions", Evidence: older}}}, Convergence: budget.Diverging{}}, want: Settled{State: Repairing{Branch: branch, Policies: []string{"functions", "tests"}}}},
@@ -226,6 +227,34 @@ func TestSpans(t *testing.T) {
 
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDisputed(t *testing.T) {
+	branch, other, tree, reason := rand.Text(), rand.Text(), rand.Text(), rand.Text()
+	tests := []struct {
+		name    string
+		record  *Record
+		branch  string
+		id      int
+		want    Record
+		wantErr bool
+	}{
+		{name: "when Disputed with a must finding then returns the record with it disputed", record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree}, review.Nit{ID: 2, Fix: tree}}}, branch: branch, id: 1, want: Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree, Dispute: review.Dispute(reason)}, review.Nit{ID: 2, Fix: tree}}}},
+		{name: "when Disputed with a must finding disputed already then returns an error", record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree, Dispute: review.Dispute(tree)}}}, branch: branch, id: 1, wantErr: true},
+		{name: "when Disputed with a finding other than must then returns an error", record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree}, review.Nit{ID: 2, Fix: tree}}}, branch: branch, id: 2, wantErr: true},
+		{name: "when Disputed with an id of no finding then returns an error", record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree}}}, branch: branch, id: 3, wantErr: true},
+		{name: "when Disputed with a review of another branch then returns an error", record: &Record{Branch: branch, Tree: tree, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: tree}}}, branch: other, id: 1, wantErr: true},
+		{name: "when Disputed with no review then returns an error", record: nil, branch: branch, id: 1, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.record.Disputed(tt.branch, tt.id, review.Dispute(reason))
+
+			if tt.wantErr != (err != nil) || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %#v, %v, want %#v", got, err, tt.want)
 			}
 		})
 	}

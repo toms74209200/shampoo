@@ -101,6 +101,33 @@ func TestParseResolution(t *testing.T) {
 	}
 }
 
+func TestParseDispute(t *testing.T) {
+	reason := rand.Text()
+	tests := []struct {
+		name      string
+		data      string
+		maxLength int
+		want      Dispute
+		wantErr   bool
+	}{
+		{name: "when ParseDispute with a reason then returns it", data: `{"reason": "` + reason + `"}`, maxLength: 26, want: Dispute(reason)},
+		{name: "when ParseDispute with a reason longer than the limit then returns an error", data: `{"reason": "` + reason + `"}`, maxLength: 25, wantErr: true},
+		{name: "when ParseDispute with an empty reason then returns an error", data: `{"reason": ""}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with a blank reason then returns an error", data: `{"reason": " "}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with no reason then returns an error", data: `{}`, maxLength: 26, wantErr: true},
+		{name: "when ParseDispute with no JSON then returns an error", data: reason, maxLength: 26, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseDispute([]byte(tt.data), tt.maxLength)
+
+			if tt.wantErr != (err != nil) || got != tt.want {
+				t.Errorf("got %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestFindingsMarshalJSON(t *testing.T) {
 	text := rand.Text()
 	tests := []struct {

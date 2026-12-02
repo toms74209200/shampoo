@@ -204,6 +204,27 @@ func (r *Record) Spans(branch, base, tree string) Spans {
 	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}}
 }
 
+func (r *Record) Disputed(branch string, id int, dispute review.Dispute) (Record, error) {
+	if r == nil || r.Branch != branch {
+		return Record{}, fmt.Errorf("%w: branch %s has no review to dispute", review.ErrInvalid, branch)
+	}
+	disputed := *r
+	disputed.Findings = slices.Clone(r.Findings)
+	for i, finding := range disputed.Findings {
+		must, ok := finding.(review.Must)
+		switch {
+		case !ok || must.ID != id:
+		case must.Dispute != "":
+			return Record{}, fmt.Errorf("%w: finding %d is disputed already; the next review settles it", review.ErrInvalid, id)
+		default:
+			must.Dispute = dispute
+			disputed.Findings[i] = must
+			return disputed, nil
+		}
+	}
+	return Record{}, fmt.Errorf("%w: the latest review of branch %s has no must finding %d; only a must finding is disputed", review.ErrInvalid, branch, id)
+}
+
 func (r *Record) Resolved(branch string, id int, resolution review.Resolution) (Record, error) {
 	if r == nil || r.Branch != branch {
 		return Record{}, fmt.Errorf("%w: branch %s has no review to resolve", review.ErrInvalid, branch)
@@ -291,8 +312,9 @@ func Parse(o Observation) Observed {
 			}
 		}
 		changed := mine && (o.Record.Tree != o.Tree || o.Record.Commit != o.Head)
+		disputed := slices.ContainsFunc(musts, func(finding review.Finding) bool { return finding.(review.Must).Dispute != "" })
 		switch {
-		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && changed:
+		case !mine && len(marked) > 0, len(musts) > 0 && len(open) == len(musts) && (changed || disputed):
 			return Settled{State: Done{Branch: o.Branch, Policies: marked, Requirements: o.Requirements, Severities: o.Severities, Change: o.Record.Spans(o.Branch, o.Base, o.Tree).Since, Findings: recorded}}
 		case len(musts) > 0:
 			state, _ := Converged(o.Branch, open, o.Convergence)
