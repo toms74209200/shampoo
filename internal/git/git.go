@@ -141,7 +141,13 @@ func (r Repository) Base() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("git merge-base %s: %w", branch, err)
 	}
-	return strings.TrimSpace(string(out)) + "^{tree}", nil
+	tree := exec.Command("git", "rev-parse", strings.TrimSpace(string(out))+"^{tree}")
+	tree.Dir = r.Root
+	out, err = tree.Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 type Diff struct {
