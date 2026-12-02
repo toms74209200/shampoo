@@ -741,7 +741,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 2" because "the wrapper is a parse function"
     Then the exit code is 2
 
-  @skip
   @sha:feec9d0d33ed
   Scenario: Disputes count toward the reviews of a task
     Given a policy "functions" for review
@@ -767,7 +766,6 @@ Feature: Review a task against its policies
     When I run "shampoo next"
     Then the next action is "open-pr"
 
-  @skip
   @sha:124c327f6fd9
   Scenario: A must finding kept after a dispute is recorded although its lines are unchanged
     Given a policy "functions" for review
@@ -777,7 +775,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" repeating the finding 1
     Then the exit code is 0
 
-  @skip
   @sha:01cc58be0003
   Scenario: A must finding kept after a dispute cannot be disputed again
     Given a policy "functions" for review
@@ -788,7 +785,6 @@ Feature: Review a task against its policies
     When I run "shampoo review --dispute 1" because "the wrapper is still a parse function"
     Then the exit code is 2
 
-  @skip
   @sha:3c82d08e4a99
   Scenario: A must finding left unfixed is recorded again although its lines are unchanged
     Given a policy "functions" for review
@@ -799,7 +795,6 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" repeating the finding 1
     Then the exit code is 0
 
-  @skip
   @sha:98da93799fbb
   Scenario: A must finding repeating an id absent from the previous review is rejected
     Given a policy "functions" for review
@@ -812,7 +807,6 @@ Feature: Review a task against its policies
     And stderr contains "repeats"
     And the review is not recorded
 
-  @skip
   @sha:5a24cdc6a0c3
   Scenario Outline: A finding other than must repeating a finding is rejected
     Given a policy "functions" for review
@@ -831,7 +825,6 @@ Feature: Review a task against its policies
       | imo      |
       | nit      |
 
-  @skip
   @sha:4c942919998e
   Scenario: A must finding repeating what is not a must finding of the previous review is rejected
     Given a policy "functions" for review

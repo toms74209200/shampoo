@@ -189,6 +189,8 @@ type Must struct {
 	Evidence string
 	Fix      string
 	Dispute  Dispute
+	Repeats  int
+	Kept     bool
 }
 
 type Task struct {
@@ -231,6 +233,8 @@ type entry struct {
 	Tradeoff    string     `json:"tradeoff,omitempty"`
 	Resolution  Resolution `json:"resolution,omitempty"`
 	Dispute     Dispute    `json:"dispute,omitempty"`
+	Repeats     int        `json:"repeats,omitempty"`
+	Kept        bool       `json:"kept,omitempty"`
 }
 
 func (f Findings) MarshalJSON() ([]byte, error) {
@@ -238,7 +242,7 @@ func (f Findings) MarshalJSON() ([]byte, error) {
 	for _, finding := range f {
 		switch finding := finding.(type) {
 		case Must:
-			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Dispute: finding.Dispute})
+			entries = append(entries, entry{ID: finding.ID, Severity: "must", Policy: finding.Policy, At: places(finding.At), Evidence: finding.Evidence, Fix: finding.Fix, Dispute: finding.Dispute, Repeats: finding.Repeats, Kept: finding.Kept})
 		case Task:
 			entries = append(entries, entry{ID: finding.ID, Severity: "task", Title: finding.Title, Cases: finding.Cases, Resolution: finding.Resolution})
 		case Imo:
@@ -263,7 +267,7 @@ func (f *Findings) UnmarshalJSON(data []byte) error {
 					at = append(at, location)
 				}
 			}
-			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Dispute: e.Dispute}
+			return Must{ID: e.ID, Policy: e.Policy, At: at, Evidence: e.Evidence, Fix: e.Fix, Dispute: e.Dispute, Repeats: e.Repeats, Kept: e.Kept}
 		},
 		"task": func(e entry) Finding { return Task{ID: e.ID, Title: e.Title, Cases: e.Cases, Resolution: e.Resolution} },
 		"imo": func(e entry) Finding {
@@ -287,6 +291,9 @@ type Check func(id int, severity Severity, fields map[string]json.RawMessage) []
 
 func Late(before, since Change) Check {
 	return func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+		if _, repeating := fields["repeats"]; repeating {
+			return nil
+		}
 		var placed []place
 		_ = json.Unmarshal(fields["at"], &placed)
 		for _, p := range placed {
@@ -320,6 +327,7 @@ type Rules struct {
 	Change     Change
 	Checks     []Check
 	Severities []Severity
+	Previous   Findings
 }
 
 func Parse(data []byte, rules Rules) (Findings, error) {
@@ -360,7 +368,7 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		func(id int, severity Severity, fields map[string]json.RawMessage) []string {
 			var extra []string
 			for field := range fields {
-				if field != "severity" && !slices.Contains(severity.Fields, field) {
+				if field != "severity" && (field != "repeats" || severity.Name != "must") && !slices.Contains(severity.Fields, field) {
 					extra = append(extra, fmt.Sprintf("finding %d of severity %s has %s, which is not one of its fields %s", id, severity.Name, field, strings.Join(severity.Fields, ", ")))
 				}
 			}
@@ -435,6 +443,24 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 			return nil
 		},
 	}
+	musts := map[int]Must{}
+	for _, finding := range rules.Previous {
+		if must, ok := finding.(Must); ok {
+			musts[must.ID] = must
+		}
+	}
+	checks = append(checks, func(id int, severity Severity, fields map[string]json.RawMessage) []string {
+		raw, repeating := fields["repeats"]
+		if !repeating || severity.Name != "must" {
+			return nil
+		}
+		var repeated int
+		err := json.Unmarshal(raw, &repeated)
+		if _, found := musts[repeated]; err == nil && found {
+			return nil
+		}
+		return []string{fmt.Sprintf("finding %d repeats %s, which is not a must finding of the previous review of the task", id, raw)}
+	})
 	checks = append(checks, rules.Checks...)
 	var entries []map[string]json.RawMessage
 	var violations []string
@@ -456,6 +482,10 @@ func Parse(data []byte, rules Rules) (Findings, error) {
 		}
 		identified := maps.Clone(fields)
 		identified["id"] = json.RawMessage(fmt.Sprint(id))
+		var repeated int
+		if json.Unmarshal(fields["repeats"], &repeated) == nil && musts[repeated].Dispute != "" {
+			identified["kept"] = json.RawMessage("true")
+		}
 		entries = append(entries, identified)
 	}
 	if len(violations) > 0 {

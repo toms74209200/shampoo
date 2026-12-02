@@ -192,16 +192,18 @@ type Span struct {
 }
 
 type Spans struct {
-	Before Span
-	Since  Span
+	Before   Span
+	Since    Span
+	Findings review.Findings
 }
 
 func (r *Record) Spans(branch, base, tree string) Spans {
 	previous := base
+	var findings review.Findings
 	if r != nil && r.Branch == branch {
-		previous = r.Tree
+		previous, findings = r.Tree, r.Findings
 	}
-	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}}
+	return Spans{Before: Span{From: base, To: previous}, Since: Span{From: previous, To: tree}, Findings: findings}
 }
 
 func (r *Record) Disputed(branch string, id int, dispute review.Dispute) (Record, error) {
@@ -216,6 +218,8 @@ func (r *Record) Disputed(branch string, id int, dispute review.Dispute) (Record
 		case !ok || must.ID != id:
 		case must.Dispute != "":
 			return Record{}, fmt.Errorf("%w: finding %d is disputed already; the next review settles it", review.ErrInvalid, id)
+		case must.Kept:
+			return Record{}, fmt.Errorf("%w: finding %d was kept after a dispute; it is fixed, not disputed again", review.ErrInvalid, id)
 		default:
 			must.Dispute = dispute
 			disputed.Findings[i] = must
@@ -439,7 +443,7 @@ func Decide(s State) Action {
 		fmt.Fprintf(&prompt, "The change to review is `git diff %s %s`.", s.Change.From, s.Change.To)
 		if len(s.Findings) > 0 {
 			previous, _ := json.Marshal(s.Findings)
-			fmt.Fprintf(&prompt, " It is the change since the previous review, whose findings follow: review whether its must findings are fixed, and what the change does. A must finding at a line this change does not touch was there to find in the previous review.\n\nThe previous review's findings: %s", previous)
+			fmt.Fprintf(&prompt, " It is the change since the previous review, whose findings follow: review whether its must findings are fixed, and what the change does. A must finding at a line this change does not touch was there to find in the previous review. Record a must finding of the previous review that is left unfixed again, with \"repeats\": <its id>. For each finding with a dispute, read its reason: keep the finding by recording it again with \"repeats\": <its id>, or withdraw it by leaving it out.\n\nThe previous review's findings: %s", previous)
 		}
 		prompt.WriteString("\n\nGive each finding one of these severities, with exactly its fields:\n")
 		for _, severity := range s.Severities {
