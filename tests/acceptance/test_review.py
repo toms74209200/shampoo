@@ -289,3 +289,55 @@ def then_review_not_recorded(workspace, shampoo_binary, fake_bin, gh_state):
 @given("the commits are made again with the same tree")
 def given_commits_remade(workspace):
     subprocess.run(["git", "-C", str(workspace), "commit", "--amend", "--quiet", "--message", "made again"], check=True)
+
+
+def dispute(workspace, shampoo_binary, fake_bin, finding_id: int, reason: str):
+    return run_shampoo(workspace, shampoo_binary, fake_bin, f"shampoo review --dispute {finding_id}", stdin=json.dumps({"reason": reason}))
+
+
+@given(parsers.parse('the finding {finding_id:d} is disputed because "{reason}"'))
+def given_finding_disputed(workspace, shampoo_binary, fake_bin, finding_id, reason):
+    result = dispute(workspace, shampoo_binary, fake_bin, finding_id, reason)
+    assert result.returncode == 0, (
+        f"precondition failed: shampoo review --dispute exited {result.returncode}: "
+        f"stdout={result.stdout!r}, stderr={result.stderr!r}"
+    )
+
+
+@when(parsers.parse('I run "shampoo review --dispute {finding_id:d}" because "{reason}"'))
+def when_disputing(workspace, shampoo_binary, fake_bin, run_result, finding_id, reason):
+    result = dispute(workspace, shampoo_binary, fake_bin, finding_id, reason)
+    run_result.update({"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode})
+
+
+@when(parsers.parse('I run "shampoo review --dispute {finding_id:d}" without a reason'))
+def when_disputing_without_reason(workspace, shampoo_binary, fake_bin, run_result, finding_id):
+    result = dispute(workspace, shampoo_binary, fake_bin, finding_id, "")
+    run_result.update({"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode})
+
+
+def repeating(last_change: dict, policy_id: str, finding_id: int) -> dict:
+    return {**must_finding(last_change, policy_id, secrets.token_hex(4)), "repeats": finding_id}
+
+
+@given(parsers.re(r'the review found a must finding on policy "(?P<policy_id>[^"]+)" repeating the finding (?P<finding_id>\d+)'))
+def given_review_found_repeating(workspace, shampoo_binary, fake_bin, last_change, policy_id, finding_id):
+    record_review(workspace, shampoo_binary, fake_bin, [repeating(last_change, policy_id, int(finding_id))])
+
+
+@when(parsers.re(r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" repeating the finding (?P<finding_id>\d+)'))
+def when_reviewing_repeating(workspace, shampoo_binary, fake_bin, run_result, last_change, policy_id, finding_id):
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [repeating(last_change, policy_id, int(finding_id))])
+
+
+@then(parsers.re(r'the next action has the must finding "(?P<evidence>[^"]+)" disputed because "(?P<reason>[^"]+)"'))
+def then_must_finding_disputed(run_result, evidence, reason):
+    findings = next_action(run_result).get("findings") or []
+    got = [f for f in findings if f.get("severity") == "must" and f.get("evidence") == evidence and f.get("dispute") == reason]
+    assert len(got) == 1, f"got findings {findings!r}"
+
+
+@when(parsers.re(rf'I run "shampoo review" with an? {SEVERITY} finding repeating the finding (?P<finding_id>\d+)'))
+def when_reviewing_other_repeating(workspace, shampoo_binary, fake_bin, run_result, severity, finding_id):
+    finding = {**other_finding(severity, secrets.token_hex(4)), "repeats": int(finding_id)}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
