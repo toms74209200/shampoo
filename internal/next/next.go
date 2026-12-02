@@ -163,6 +163,7 @@ type Action struct {
 	Severities   []review.Severity `json:"severities,omitempty"`
 	Findings     review.Findings   `json:"findings,omitempty"`
 	Change       *Span             `json:"change,omitempty"`
+	Prompt       string            `json:"prompt,omitempty"`
 	Questions    []string          `json:"questions,omitempty"`
 	Asked        []string          `json:"asked,omitempty"`
 	Repaired     []string          `json:"repaired,omitempty"`
@@ -405,7 +406,25 @@ func Decide(s State) Action {
 	case Handed:
 		return Action{Action: "hand-to-human", Branch: s.Branch}
 	case Done:
-		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: s.Severities, Findings: s.Findings, Change: &s.Change}
+		meanings := map[string]string{
+			"must": "the change breaks a policy. `at` lists where in the change: lines of a file, {\"file\": \"<path>\", \"line\": <n>} (with \"side\": \"old\" for a removed line), or commits, {\"commit\": \"<sha>\"} (with \"body-line\": <n> for a line of its body). What lies outside the change is not a must finding",
+			"task": "a case outside what makes the task done",
+			"imo":  "another design",
+			"nit":  "wording or layout",
+		}
+		var prompt strings.Builder
+		fmt.Fprintf(&prompt, "Review the change on branch %s against the policies %s, which `shampoo policies` prints.\n\n", s.Branch, strings.Join(s.Policies, ", "))
+		fmt.Fprintf(&prompt, "The change to review is `git diff %s %s`.", s.Change.From, s.Change.To)
+		if len(s.Findings) > 0 {
+			previous, _ := json.Marshal(s.Findings)
+			fmt.Fprintf(&prompt, " It is the change since the previous review, whose findings follow: review whether its must findings are fixed, and what the change does. A must finding at a line this change does not touch was there to find in the previous review.\n\nThe previous review's findings: %s", previous)
+		}
+		prompt.WriteString("\n\nGive each finding one of these severities, with exactly its fields:\n")
+		for _, severity := range s.Severities {
+			fmt.Fprintf(&prompt, "- %s (%s): %s\n", severity.Name, strings.Join(severity.Fields, ", "), meanings[severity.Name])
+		}
+		prompt.WriteString("\nRecord all the findings at once yourself, `{\"findings\": []}` when nothing is found: `echo '{\"findings\": [{\"severity\": \"...\", ...}]}' | shampoo review`. When it rejects them, fix what it names and record them again. Do not hand the findings to the agent that launched you.\n")
+		return Action{Action: "review", Branch: s.Branch, Policies: s.Policies, Requirements: s.Requirements, Severities: s.Severities, Findings: s.Findings, Change: &s.Change, Prompt: prompt.String()}
 	case Ready:
 		return Action{Action: "open-pr", Branch: s.Branch}
 	case Failing:

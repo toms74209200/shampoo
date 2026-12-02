@@ -5,6 +5,7 @@ package next
 import (
 	"crypto/rand"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,19 +148,34 @@ func TestDecideReview(t *testing.T) {
 	branch, source, url := rand.Text(), rand.Text(), rand.Text()
 	from, to := rand.Text(), rand.Text()
 	tests := []struct {
-		name  string
-		state Done
-		want  Action
+		name    string
+		state   Done
+		want    Action
+		prompts []string
+		absent  []string
 	}{
-		{name: "when Decide with done then returns reviewing the change with the policies, the requirements and the severities", state: Done{Branch: branch, Policies: []string{"functions"}, Requirements: map[string]any{"model": source}, Severities: []review.Severity{{Name: "must", Fields: []string{"policy", "at"}}}, Change: Span{From: from, To: to}}, want: Action{Action: "review", Branch: branch, Policies: []string{"functions"}, Requirements: map[string]any{"model": source}, Severities: []review.Severity{{Name: "must", Fields: []string{"policy", "at"}}}, Change: &Span{From: from, To: to}}},
-		{name: "when Decide with done after a review then returns the previous findings", state: Done{Branch: branch, Policies: []string{"functions"}, Change: Span{From: from, To: to}, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url}}}, want: Action{Action: "review", Branch: branch, Policies: []string{"functions"}, Change: &Span{From: from, To: to}, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url}}}},
+		{name: "when Decide with done then returns reviewing the change with a prompt naming the change, the policies and how to record", state: Done{Branch: branch, Policies: []string{"functions"}, Requirements: map[string]any{"model": source}, Severities: []review.Severity{{Name: "must", Fields: []string{"policy", "at"}}}, Change: Span{From: from, To: to}}, want: Action{Action: "review", Branch: branch, Policies: []string{"functions"}, Requirements: map[string]any{"model": source}, Severities: []review.Severity{{Name: "must", Fields: []string{"policy", "at"}}}, Change: &Span{From: from, To: to}}, prompts: []string{"git diff " + from + " " + to, "functions", "must (policy, at)", "shampoo review"}, absent: []string{"previous review"}},
+		{name: "when Decide with done after a review then returns the previous findings in the action and the prompt", state: Done{Branch: branch, Policies: []string{"functions"}, Change: Span{From: from, To: to}, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url}}}, want: Action{Action: "review", Branch: branch, Policies: []string{"functions"}, Change: &Span{From: from, To: to}, Findings: review.Findings{review.Must{ID: 1, Policy: "functions", Evidence: url}}}, prompts: []string{"previous review", url}},
+		{name: "when Decide with done with severities in use then returns a prompt without the others", state: Done{Branch: branch, Severities: []review.Severity{{Name: "nit", Fields: []string{"fix"}}}, Change: Span{From: from, To: to}}, want: Action{Action: "review", Branch: branch, Severities: []review.Severity{{Name: "nit", Fields: []string{"fix"}}}, Change: &Span{From: from, To: to}}, prompts: []string{"nit (fix): wording or layout"}, absent: []string{"another design", "outside what makes the task done"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := Decide(tt.state)
 
+			prompt := got.Prompt
+			tt.want.Prompt = prompt
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
+			}
+			for _, text := range tt.prompts {
+				if !strings.Contains(prompt, text) {
+					t.Errorf("got prompt %q, want it to contain %q", prompt, text)
+				}
+			}
+			for _, text := range tt.absent {
+				if strings.Contains(prompt, text) {
+					t.Errorf("got prompt %q, want it without %q", prompt, text)
+				}
 			}
 		})
 	}

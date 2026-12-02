@@ -118,7 +118,6 @@ Feature: Review a task against its policies
     And the next action has the must finding "a wrapper used once" on policy "functions"
     And the next action has the nit finding "a typo in the help" resolved as declined
 
-  @skip
   @sha:7861091c3874
   Scenario: The prompt for the reviewing agent carries the review
     Given a policy "functions" for review
@@ -130,7 +129,6 @@ Feature: Review a task against its policies
     And the prompt of the next action contains "functions"
     And the prompt of the next action contains "shampoo review"
 
-  @skip
   @sha:48fabcac11ab
   Scenario: The prompt for a review again carries the findings of the previous review
     Given a policy "functions" for review
@@ -144,7 +142,6 @@ Feature: Review a task against its policies
     And the prompt of the next action contains the change of the next action
     And the prompt of the next action contains "a wrapper used once"
 
-  @skip
   @sha:a106457c34c1
   Scenario: The prompt names only the severities in use and their fields
     Given a policy "functions" for review
