@@ -398,3 +398,18 @@ def then_must_finding_disputed(run_result, evidence, reason):
 def when_reviewing_other_repeating(workspace, shampoo_binary, fake_bin, run_result, severity, finding_id):
     finding = {**other_finding(severity, secrets.token_hex(4)), "repeats": int(finding_id)}
     run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(
+    r'I run "shampoo review" with a must finding on policy "(?P<policy_id>[^"]+)" at line (?P<line>\d+) of "(?P<path>[^"]+)" '
+    r'caused by line (?P<cause_line>\d+) of "(?P<cause_path>[^"]+)"'
+))
+def when_reviewing_caused(workspace, shampoo_binary, fake_bin, run_result, policy_id, line, path, cause_line, cause_path):
+    finding = {**must_at(policy_id, {"file": path, "line": int(line)}), "caused_by": [{"file": cause_path, "line": int(cause_line)}]}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])
+
+
+@when(parsers.re(rf'I run "shampoo review" with an? {SEVERITY} finding caused by line (?P<cause_line>\d+) of "(?P<cause_path>[^"]+)"'))
+def when_reviewing_other_caused(workspace, shampoo_binary, fake_bin, run_result, severity, cause_line, cause_path):
+    finding = {**other_finding(severity, secrets.token_hex(4)), "caused_by": [{"file": cause_path, "line": int(cause_line)}]}
+    run_review(workspace, shampoo_binary, fake_bin, run_result, [finding])

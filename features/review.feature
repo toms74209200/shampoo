@@ -665,6 +665,59 @@ Feature: Review a task against its policies
     When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go"
     Then the exit code is 0
 
+  @skip
+  Scenario: A must finding at an unchanged line caused by a line of the change is recorded
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by line 1 of "main.go"
+    Then the exit code is 0
+
+  @skip
+  Scenario: A must finding caused by a line outside the change is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "main.go" caused by line 1 of "README.md"
+    Then the exit code is 2
+    And stderr contains "caused_by"
+    And the review is not recorded
+
+  @skip
+  Scenario Outline: A finding other than must with a cause is rejected
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a <severity> finding caused by line 1 of "main.go"
+    Then the exit code is 2
+    And stderr contains "caused_by"
+    And the review is not recorded
+
+    Examples:
+      | severity |
+      | task     |
+      | imo      |
+      | nit      |
+
+  @skip
+  Scenario: A must finding caused by a line the changes since the previous review did not touch is rejected as late
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by line 1 of "main.go"
+    Then the exit code is 2
+    And stderr contains "late"
+    And the review is not recorded
+
+  @skip
+  Scenario: A must finding caused by a line changed since the previous review is recorded
+    Given a policy "functions" for review
+    And "shampoo guard task" has passed
+    And the review found 1 must finding on policy "functions"
+    And a changed file "lib.go"
+    And "shampoo guard task" has passed
+    When I run "shampoo review" with a must finding on policy "functions" at line 1 of "README.md" caused by line 1 of "lib.go"
+    Then the exit code is 0
+
   @sha:14372b677ef0
   Scenario: A disputed must finding is reviewed again without a change
     Given a policy "functions" for review
