@@ -12,7 +12,7 @@ import (
 func TestLink(t *testing.T) {
 	build := Check{ID: rand.Text()}
 	test := Check{ID: rand.Text(), Needs: []string{build.ID}}
-	rules := []Rule{Checked{ID: rand.Text(), Check: test.ID}, Unchecked{ID: rand.Text()}}
+	rules := []Rule{Checked{ID: rand.Text(), Check: test.ID}, Unchecked{ID: rand.Text()}, HumanReviewOnly{ID: rand.Text()}}
 	tests := []struct {
 		name    string
 		rules   []Rule
