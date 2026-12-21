@@ -1,7 +1,8 @@
 Feature: Guard a transition
   `shampoo guard <transition>` selects the rules that guard the transition
   and whose paths cover what changed, runs each of their checks once in the
-  order of their needs, and judges the rules after each check. It stops
+  order of their needs, and judges the rules after each check. A check is
+  skipped when a check it needs failed or was skipped. The guard stops
   when a judgment reaches its rule's stop. It exits 0 on pass, 1 on a
   task failure, 2 on a workflow failure, 3 when a stop sends the work to
   harness repair, and 4 when failed repairs exceed their limit.
@@ -91,10 +92,93 @@ Feature: Guard a transition
     Then the checks ran in the order "build", "acceptance"
 
   @sha:f7d07e2c75ec
-  Scenario: A violation within its budget does not stop the checks after it
+  @skip
+  Scenario: A violation within its budget does not stop the checks that do not need its check
+    Given a check "build" that exits 1
+    And a rule "build" guarding edit with check "build"
+    And a check "lint" that records that it ran
+    And a rule "lint" guarding edit with check "lint"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 1
+    And the check "lint" has run once
+
+  @skip
+  Scenario: A check is skipped when a check it needs fails
     Given a check "build" that exits 1
     And a rule guarding edit with check "build"
     And a check "acceptance" that needs "build" and records that it ran
+    And a rule guarding edit with check "acceptance"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 1
+    And the check "acceptance" has not run
+    And stderr contains "check acceptance is skipped: check build failed"
+
+  @skip
+  Scenario: A check that needs a skipped check is skipped
+    Given a check "build" that exits 1
+    And a rule guarding edit with check "build"
+    And a check "image" that needs "build" and records that it ran
+    And a check "acceptance" that needs "image" and records that it ran
+    And a rule guarding edit with check "acceptance"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 1
+    And the check "image" has not run
+    And the check "acceptance" has not run
+    And stderr contains "check acceptance is skipped: check build failed"
+
+  @skip
+  Scenario: A failed check that no rule judges fails the rules of the checks that need it
+    Given a check "build" that prints "cannot compile" and exits 1
+    And a check "acceptance" that needs "build" and records that it ran
+    And a rule "scenarios" guarding edit with check "acceptance"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 1
+    And the check "acceptance" has not run
+    And stderr contains "scenarios"
+    And stderr contains "cannot compile"
+
+  @skip
+  Scenario: A misbehaving check that no rule judges is a workflow failure of the rules that need it
+    Given a check "build" that exits 2
+    And a check "acceptance" that needs "build" and records that it ran
+    And a rule guarding edit with check "acceptance"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 2
+    And the check "acceptance" has not run
+
+  @skip
+  Scenario: Repeated failures of a check that no rule judges send the work to harness repair
+    Given a check "build" that exits 1
+    And a check "acceptance" that needs "build" and records that it ran
+    And a rule "scenarios" guarding edit with check "acceptance" and a stop at 2 violations in the latest 2 runs
+    And a changed file "main.go"
+    And "shampoo guard edit" has run
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 3
+    And stderr contains "scenarios exceeds its budget"
+
+  @skip
+  Scenario: A check charging its budget does not skip the checks that need it
+    Given a check "build" that exits 3
+    And a rule guarding edit with check "build" judging exit 3 as a charge to its budget
+    And a check "acceptance" that needs "build" and records that it ran
+    And a rule guarding edit with check "acceptance"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 0
+    And the check "acceptance" has run once
+
+  @skip
+  Scenario: A violation found by a judge command does not skip the checks that need its check
+    Given a check "test" that exits 0
+    And a rule "coverage" guarding edit with check "test" whose judge prints "too low" and exits 1
+    And a check "acceptance" that needs "test" and records that it ran
     And a rule guarding edit with check "acceptance"
     And a changed file "main.go"
     When I run "shampoo guard edit"
