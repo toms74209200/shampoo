@@ -143,3 +143,11 @@ def given_rule_stop_at(workspace, rule_id, transitions, check_id, transition, vi
 @given(parsers.parse('a rule guarding {transition:w} with check "{check_id}" and the default budgets'))
 def given_rule_default_budgets(workspace, transition, check_id):
     write_rule(workspace, new_id(), transition, check_id, budget=None)
+
+
+@given(parsers.parse('"{path}" is ignored in this clone'))
+def given_ignored(workspace, path):
+    exclude = workspace / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a") as file:
+        file.write(f"/{path}\n")

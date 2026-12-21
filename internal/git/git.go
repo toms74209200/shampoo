@@ -3,6 +3,7 @@ package git
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,8 +32,27 @@ func Open(dir string) (Repository, error) {
 	return Repository{Root: paths[0], GitDir: paths[1], CommonDir: paths[2]}, nil
 }
 
-func (r Repository) Snapshot() (string, error) {
-	env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(r.GitDir, "shampoo-index"))
+func (r Repository) Snapshot() (tree string, err error) {
+	dir, err := os.MkdirTemp("", "shampoo-index-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	index := filepath.Join(dir, "index")
+	info, err := os.Stat(filepath.Join(r.GitDir, "index"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err == nil {
+		data, err := os.ReadFile(filepath.Join(r.GitDir, "index"))
+		if err != nil {
+			return "", err
+		}
+		if err := errors.Join(os.WriteFile(index, data, 0o600), os.Chtimes(index, info.ModTime(), info.ModTime())); err != nil {
+			return "", err
+		}
+	}
+	env := append(os.Environ(), "GIT_INDEX_FILE="+index)
 	add := exec.Command("git", "add", "--all")
 	add.Dir = r.Root
 	add.Env = env
