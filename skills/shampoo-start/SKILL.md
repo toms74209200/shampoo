@@ -69,7 +69,7 @@ Drive all work through `shampoo next`:
 - `shampoo next` merged the PR. Switch back to the default branch, `git pull`, and run `shampoo next`.
 
 ### `review-workflow`
-- Recent merged tasks asked humans too often (`asked`), entered harness repair too often (`repaired`), or used far more tokens than their diff size warrants (`costly`).
+- Recent merged tasks asked humans too often (`asked`), entered harness repair too often (`repaired`), or were found costly by the project's cost check (`costly`, each with its `task`, the `check` and its `output`).
 - Create a branch from the default branch (`git switch -c <branch>`).
 - Inspect `.shampoo/policies/`, `.shampoo/settings.toml`, and `.shampoo/checks/` for what drove `asked` and `repaired`, and inspect how tasks are sliced in the task source for `costly`.
 - Commit the improvements, pass `shampoo guard task`, and run `shampoo next` to take the fix through review and PR.
