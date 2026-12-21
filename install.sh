@@ -3,6 +3,11 @@ set -euo pipefail
 
 REPO="toms74209200/shampoo"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
+SKILLS_DIR="${SKILLS_DIR:-$HOME/.claude/skills}"
+SKILLS=(
+  shampoo-init
+  shampoo-start
+)
 
 OS=$(uname -s)
 ARCH=$(uname -m)
@@ -19,7 +24,7 @@ esac
 
 TAG=$(curl -sf "https://api.github.com/repos/$REPO/releases/latest" \
   | grep -o '"tag_name": "[^"]*"' \
-  | cut -d'"' -f4)
+  | cut -d'"' -f4) || TAG=""
 
 if [ -z "$TAG" ]; then
   echo "Failed to fetch latest release tag" >&2
@@ -33,3 +38,10 @@ echo "Downloading $ARTIFACT ($TAG)..."
 curl -fsSL "$URL" -o "$INSTALL_DIR/shampoo"
 chmod +x "$INSTALL_DIR/shampoo"
 echo "Installed shampoo $TAG to $INSTALL_DIR/shampoo"
+
+for SKILL in "${SKILLS[@]}"; do
+  mkdir -p "$SKILLS_DIR/$SKILL"
+  curl -fsSL "https://raw.githubusercontent.com/$REPO/$TAG/skills/$SKILL/SKILL.md" \
+    -o "$SKILLS_DIR/$SKILL/SKILL.md"
+  echo "Installed skill $SKILL ($TAG) to $SKILLS_DIR/$SKILL"
+done
