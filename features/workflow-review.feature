@@ -94,6 +94,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "continue"
 
   @skip
+  @sha:e75b759f0ad7
   Scenario: A task the cost check finds costly reviews the workflow
     Given a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
     And 2 merged tasks that did not
@@ -104,6 +105,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the next action names the costly task "task-x" by the check "cost" with "5 times the usual tokens"
 
   @skip
+  @sha:77e45a4a1ead
   Scenario: Tasks the cost check lets go let a new task be taken
     Given a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
     And a merged task "task-y" using 1000000 tokens for 3 changed lines
@@ -111,6 +113,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "take-task"
 
   @skip
+  @sha:48ebd0fc3383
   Scenario: Without a cost check no task is costly
     Given 12 merged tasks that did not
     And a merged task "task-x" using 1000000 tokens for 3 changed lines
@@ -118,6 +121,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "take-task"
 
   @skip
+  @sha:b27236af539c
   Scenario: The cost of a task is judged once
     Given a cost check "cost" that records that it ran
     And 2 merged tasks that did not
@@ -127,6 +131,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the cost check has run 2 times
 
   @skip
+  @sha:23e7c546bfe2
   Scenario: A cost check that misbehaves is a workflow failure
     Given a cost check "cost" that prints "no such field" and exits 2
     And 1 merged task that did not
@@ -135,6 +140,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And stderr contains "no such field"
 
   @skip
+  @sha:0067a406de20
   Scenario: A cost check that does not exist is a workflow failure
     Given settings naming the cost check "missing"
     And 1 merged task that did not
@@ -143,6 +149,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And stderr contains "missing"
 
   @skip
+  @sha:3f9143bcf610
   Scenario: The branch opened for a workflow review is recorded as one
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
@@ -154,6 +161,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the record of the task "fix-policies" has the kind "workflow"
 
   @skip
+  @sha:5bb6c16dc41f
   Scenario: The branch of a workflow review is recorded as one at its first stop
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
@@ -165,6 +173,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the record of the task "fix-policies" has the kind "workflow"
 
   @skip
+  @sha:a006d5696add
   Scenario: A task taken after a workflow review was passed over has no kind
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
