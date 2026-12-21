@@ -240,6 +240,7 @@ Feature: Guard a transition
     Then the exit code is 1
 
   @skip
+  @sha:1c516ddd6998
   Scenario: A file ignored after a check leaves the change
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "scratch.txt" with check "lint"
@@ -252,6 +253,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:1810d5a4394d
   Scenario: A tracked file stays in the change though it is ignored
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "README.md" with check "lint"
