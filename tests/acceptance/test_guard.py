@@ -211,4 +211,5 @@ def given_index_noted(workspace):
 @then("the index is as noted")
 def then_index_as_noted(workspace, noted_index):
     files = index_files(workspace)
-    assert files == noted_index, f"expected {sorted(noted_index)} unchanged, got {sorted(files)}"
+    changed = sorted(name for name in files.keys() | noted_index.keys() if files.get(name) != noted_index.get(name))
+    assert not changed, f"expected the index files as noted, but these were added, removed or rewritten: {changed}"
