@@ -350,7 +350,6 @@ Feature: Guard a transition
     Then the exit code is 0
     And the index is as noted
 
-  @skip
   @sha:7d83fc570357
   Scenario: A file in a merge conflict is checked
     Given a check "lint" that records that it ran
@@ -360,7 +359,6 @@ Feature: Guard a transition
     Then the exit code is 0
     And the check "lint" has run once
 
-  @skip
   @sha:c95da2435df7
   Scenario: A change to a skip-worktree file git is told to expect is checked
     Given a check "lint" that records that it ran
@@ -372,7 +370,6 @@ Feature: Guard a transition
     Then the exit code is 0
     And the check "lint" has run once
 
-  @skip
   @sha:af62c9ab1b68
   Scenario: A guard leaves the index of a submodule as it was
     Given a check "lint" that exits 0
