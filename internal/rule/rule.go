@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -53,6 +54,9 @@ func (HumanReviewOnly) rule() {}
 //sumtype:decl
 type Judge interface{ judge() }
 
+//sumtype:decl
+type parsedJudge interface{ parsedJudge() }
+
 type ByExit struct {
 	Exit Exit
 }
@@ -62,8 +66,14 @@ type ByCommand struct {
 	Exit    Exit
 }
 
+type humanReviewJudge struct{}
+
 func (ByExit) judge()    {}
 func (ByCommand) judge() {}
+
+func (ByExit) parsedJudge()           {}
+func (ByCommand) parsedJudge()        {}
+func (humanReviewJudge) parsedJudge() {}
 
 func Parse(id string, data []byte) (Rule, error) {
 	ids := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -76,7 +86,7 @@ func Parse(id string, data []byte) (Rule, error) {
 		Transitions []string `toml:"transitions"`
 		Paths       []string `toml:"paths"`
 		Judge       *struct {
-			Command string            `toml:"command"`
+			Command *string           `toml:"command"`
 			Exit    map[string]string `toml:"exit"`
 		} `toml:"judge"`
 		Unchecked  string         `toml:"unchecked"`
@@ -114,15 +124,9 @@ func Parse(id string, data []byte) (Rule, error) {
 	if file.Judge == nil {
 		return nil, fmt.Errorf("%w: %s: a rule has a judge", ErrInvalid, id)
 	}
-	if meta.IsDefined("judge", "command") && file.Judge.Command == "" {
-		return nil, fmt.Errorf("%w: %s: a judge command is not empty", ErrInvalid, id)
-	}
-	parsed, err := parseExit(file.Judge.Exit, []Outcome{TaskFailure, WorkflowFailure, Budget})
+	parsed, err := parseJudge(file.Judge.Command, file.Judge.Exit)
 	if err != nil {
 		return nil, fmt.Errorf("%s: judge: %w", id, err)
-	}
-	if _, guards := parsed.(Exit); guards && len(file.Transitions) == 0 {
-		return nil, fmt.Errorf("%w: %s: a rule has the transitions it guards", ErrInvalid, id)
 	}
 	checked := Checked{ID: id, Statement: file.Rule, Check: file.Check}
 	for _, name := range file.Transitions {
@@ -171,16 +175,54 @@ func Parse(id string, data []byte) (Rule, error) {
 		}
 		checked.Exceptions = &Exceptions{File: path, Limit: limit}
 	}
-	switch exit := parsed.(type) {
-	case humanReviewExit:
+	switch judge := parsed.(type) {
+	case humanReviewJudge:
 		return HumanReviewOnly{ID: id}, nil
-	case Exit:
-		checked.Judge = ByExit{Exit: exit}
-		if file.Judge.Command != "" {
-			checked.Judge = ByCommand{Command: file.Judge.Command, Exit: exit}
-		}
+	case ByExit:
+		checked.Judge = judge
+	case ByCommand:
+		checked.Judge = judge
+	}
+	if len(checked.Transitions) == 0 {
+		return nil, fmt.Errorf("%w: %s: a rule has the transitions it guards", ErrInvalid, id)
 	}
 	return checked, nil
+}
+
+func parseJudge(command *string, entries map[string]string) (parsedJudge, error) {
+	if command != nil && *command == "" {
+		return nil, fmt.Errorf("%w: a judge command is not empty", ErrInvalid)
+	}
+	exit := Exit{Codes: map[int]Outcome{}}
+	humanReview, failure := false, false
+	for key, value := range entries {
+		outcome, least := Outcome(value), 1
+		if slices.Contains(humanReviewOutcomes, value) {
+			outcome, least, humanReview = Pass, 0, true
+		} else if !slices.Contains([]Outcome{TaskFailure, WorkflowFailure, Budget}, outcome) {
+			return nil, fmt.Errorf("%w: exit outcome %q", ErrInvalid, value)
+		}
+		failure = failure || outcome == TaskFailure || outcome == Budget
+		if key == "other" {
+			exit.Other = outcome
+			continue
+		}
+		code, err := strconv.Atoi(key)
+		if err != nil || code < least {
+			return nil, fmt.Errorf("%w: exit code %q", ErrInvalid, key)
+		}
+		exit.Codes[code] = outcome
+	}
+	if exit.Other == "" {
+		return nil, fmt.Errorf("%w: exit has no other", ErrInvalid)
+	}
+	if humanReview && !failure {
+		return humanReviewJudge{}, nil
+	}
+	if command != nil {
+		return ByCommand{Command: *command, Exit: exit}, nil
+	}
+	return ByExit{Exit: exit}, nil
 }
 
 func parseCounts(value map[string]any, transitions []Transition, least int, atEdit, elsewhere Count) (map[Transition]Count, error) {
