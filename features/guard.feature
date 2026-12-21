@@ -91,8 +91,8 @@ Feature: Guard a transition
     When I run "shampoo guard edit"
     Then the checks ran in the order "build", "acceptance"
 
-  @sha:f7d07e2c75ec
   @skip
+  @sha:cf230dc7a5e4
   Scenario: A violation within its budget does not stop the checks that do not need its check
     Given a check "build" that exits 1
     And a rule "build" guarding edit with check "build"
@@ -104,6 +104,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:e9776d735272
   Scenario: A check is skipped when a check it needs fails
     Given a check "build" that exits 1
     And a rule guarding edit with check "build"
@@ -116,6 +117,7 @@ Feature: Guard a transition
     And stderr contains "check acceptance is skipped: check build failed"
 
   @skip
+  @sha:d42c07679204
   Scenario: A check that needs a skipped check is skipped
     Given a check "build" that exits 1
     And a rule guarding edit with check "build"
@@ -130,6 +132,7 @@ Feature: Guard a transition
     And stderr contains "check acceptance is skipped: check build failed"
 
   @skip
+  @sha:a7b3b7824872
   Scenario: A failed check that no rule judges fails the rules of the checks that need it
     Given a check "build" that prints "cannot compile" and exits 1
     And a check "acceptance" that needs "build" and records that it ran
@@ -142,6 +145,7 @@ Feature: Guard a transition
     And stderr contains "cannot compile"
 
   @skip
+  @sha:d23b686309e0
   Scenario: A misbehaving check that no rule judges is a workflow failure of the rules that need it
     Given a check "build" that exits 2
     And a check "acceptance" that needs "build" and records that it ran
@@ -152,6 +156,7 @@ Feature: Guard a transition
     And the check "acceptance" has not run
 
   @skip
+  @sha:1e5673636d80
   Scenario: Repeated failures of a check that no rule judges send the work to harness repair
     Given a check "build" that exits 1
     And a check "acceptance" that needs "build" and records that it ran
@@ -164,6 +169,7 @@ Feature: Guard a transition
     And stderr contains "scenarios exceeds its budget"
 
   @skip
+  @sha:0ae775087671
   Scenario: A check charging its budget does not skip the checks that need it
     Given a check "build" that exits 3
     And a rule guarding edit with check "build" judging exit 3 as a charge to its budget
@@ -175,6 +181,7 @@ Feature: Guard a transition
     And the check "acceptance" has run once
 
   @skip
+  @sha:bf8b658d0a1d
   Scenario: A violation found by a judge command does not skip the checks that need its check
     Given a check "test" that exits 0
     And a rule "coverage" guarding edit with check "test" whose judge prints "too low" and exits 1
