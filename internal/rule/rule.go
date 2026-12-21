@@ -3,6 +3,7 @@ package rule
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -44,8 +45,11 @@ type Unchecked struct {
 	Reason    string
 }
 
-func (Checked) rule()   {}
-func (Unchecked) rule() {}
+type HumanReviewOnly struct{ ID string }
+
+func (Checked) rule()         {}
+func (Unchecked) rule()       {}
+func (HumanReviewOnly) rule() {}
 
 //sumtype:decl
 type Judge interface{ judge() }
@@ -83,6 +87,7 @@ func Parse(id string, data []byte) (Rule, error) {
 			File  string `toml:"file"`
 			Limit *int   `toml:"limit"`
 		} `toml:"exceptions"`
+		HumanReview any `toml:"human_review"`
 	}
 	meta, err := toml.Decode(string(data), &file)
 	if err != nil {
@@ -99,10 +104,16 @@ func Parse(id string, data []byte) (Rule, error) {
 		return nil, fmt.Errorf("%w: %s: no rule", ErrInvalid, id)
 	}
 	if meta.IsDefined("unchecked") {
-		if slices.ContainsFunc([]string{"check", "transitions", "paths", "judge", "budget", "stop", "exceptions"}, func(key string) bool { return meta.IsDefined(key) }) || file.Unchecked == "" {
+		if slices.ContainsFunc([]string{"check", "transitions", "judge", "budget", "stop", "exceptions"}, func(key string) bool { return meta.IsDefined(key) }) || file.Unchecked == "" {
 			return nil, fmt.Errorf("%w: %s: an unchecked rule has a reason and no check", ErrInvalid, id)
 		}
 		return Unchecked{ID: id, Statement: file.Rule, Reason: file.Unchecked}, nil
+	}
+	if file.Judge != nil {
+		outcomes := slices.Collect(maps.Values(file.Judge.Exit))
+		if slices.ContainsFunc(outcomes, func(outcome string) bool { return slices.Contains(humanReviewOutcomes, outcome) }) && !slices.Contains(outcomes, string(TaskFailure)) && !slices.Contains(outcomes, string(Budget)) {
+			return HumanReviewOnly{ID: id}, nil
+		}
 	}
 	if !ids.MatchString(file.Check) || len(file.Transitions) == 0 {
 		return nil, fmt.Errorf("%w: %s: a rule has the id of its check and its transitions, or a reason for having none", ErrInvalid, id)

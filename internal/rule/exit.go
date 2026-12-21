@@ -19,6 +19,8 @@ const (
 	Question        Outcome = "question"
 )
 
+var humanReviewOutcomes = []string{"applies", "not-applies"}
+
 type Exit struct {
 	Codes map[int]Outcome
 	Other Outcome
@@ -37,8 +39,10 @@ func (e Exit) Outcome(code int) Outcome {
 func parseExit(entries map[string]string, outcomes []Outcome) (Exit, error) {
 	exit := Exit{Codes: map[int]Outcome{}}
 	for key, value := range entries {
-		outcome := Outcome(value)
-		if !slices.Contains(outcomes, outcome) {
+		outcome, least := Outcome(value), 1
+		if slices.Contains(humanReviewOutcomes, value) {
+			outcome, least = Pass, 0
+		} else if !slices.Contains(outcomes, outcome) {
 			return Exit{}, fmt.Errorf("%w: exit outcome %q", ErrInvalid, value)
 		}
 		if key == "other" {
@@ -46,7 +50,7 @@ func parseExit(entries map[string]string, outcomes []Outcome) (Exit, error) {
 			continue
 		}
 		code, err := strconv.Atoi(key)
-		if err != nil || code <= 0 {
+		if err != nil || code < least {
 			return Exit{}, fmt.Errorf("%w: exit code %q", ErrInvalid, key)
 		}
 		exit.Codes[code] = outcome

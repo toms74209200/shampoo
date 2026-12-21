@@ -309,7 +309,6 @@ Feature: Guard a transition
     Then the exit code is 2
     And stderr contains "shampoo hook <transition>"
 
-  @skip
   @sha:b32dde0e99af
   Scenario: A rule keeps guarding when aoni reads a human review in it
     Given a check "lint" that prints "found TODO" and exits 1
@@ -319,7 +318,6 @@ Feature: Guard a transition
     Then the exit code is 1
     And stderr contains "no-todo"
 
-  @skip
   @sha:715d07e88fac
   Scenario: A rule deciding only aoni's human review is not checked
     Given a check "bump" that records that it ran and exits 1
@@ -329,7 +327,6 @@ Feature: Guard a transition
     Then the exit code is 0
     And the check "bump" has not run
 
-  @skip
   @sha:531e2d0f18c3
   Scenario: The settings of aoni's human review are ignored
     Given a check "lint" that exits 0
