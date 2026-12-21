@@ -9,6 +9,10 @@ Feature: Guard a transition
   exits 0 and answers the hook in one JSON object carrying every agent's
   fields.
 
+  aoni reads the same `.shampoo/`. What only aoni acts on is ignored: the
+  `human_review` of a rule, a rule whose judge decides nothing but whether
+  a human review applies, and `[state-machine.human-review]`.
+
   Background:
     Given a git repository with a commit
 
@@ -326,3 +330,30 @@ Feature: Guard a transition
     When I run "shampoo guard edit --json"
     Then the exit code is 2
     And stderr contains "shampoo hook <transition>"
+
+  @sha:b32dde0e99af
+  Scenario: A rule keeps guarding when aoni reads a human review in it
+    Given a check "lint" that prints "found TODO" and exits 1
+    And a rule "no-todo" guarding edit with check "lint" and the human review "always"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 1
+    And stderr contains "no-todo"
+
+  @sha:715d07e88fac
+  Scenario: A rule deciding only aoni's human review is not checked
+    Given a check "bump" that records that it ran and exits 1
+    And a rule "dependency-updates" that only decides whether aoni asks for a human review with check "bump"
+    And a changed file "go.mod"
+    When I run "shampoo guard edit"
+    Then the exit code is 0
+    And the check "bump" has not run
+
+  @sha:531e2d0f18c3
+  Scenario: The settings of aoni's human review are ignored
+    Given a check "lint" that exits 0
+    And a rule guarding edit with check "lint"
+    And the settings show aoni's human review in "difit"
+    And a changed file "main.go"
+    When I run "shampoo guard edit"
+    Then the exit code is 0
