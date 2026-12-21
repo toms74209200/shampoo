@@ -166,3 +166,11 @@ def given_human_review_rule(workspace, rule_id, check_id):
 def given_human_review_view(workspace, settings_sections, tool):
     settings_sections["state-machine.human-review"] = {"views": [{"show": "diff", "in": tool}]}
     write_settings(workspace, settings_sections)
+
+
+@given(parsers.parse('"{path}" is ignored in this clone'))
+def given_ignored(workspace, path):
+    exclude = workspace / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a") as file:
+        file.write(f"/{path}\n")
