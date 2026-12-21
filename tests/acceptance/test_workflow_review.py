@@ -1,10 +1,11 @@
 import json
+import shlex
 import subprocess
 from pathlib import Path
 
 from pytest_bdd import given, parsers, scenarios, then
 
-from conftest import issues_record, new_id, next_action, open_issue, run_shampoo, write_settings
+from conftest import issues_record, new_id, next_action, open_issue, record, run_shampoo, write_check, write_settings
 
 scenarios("../../features/workflow-review.feature")
 
@@ -17,6 +18,10 @@ def stats_path(workspace: Path) -> Path:
         text=True,
     ).stdout.strip()
     return Path(common) / "shampoo" / "stats.jsonl"
+
+
+def merged_tasks(workspace: Path) -> list:
+    return [line for line in map(json.loads, stats_path(workspace).read_text().splitlines()) if "review" not in line]
 
 
 def add_merged_tasks(workspace: Path, count: int, questions: int, repairs: int) -> None:
@@ -35,10 +40,6 @@ def add_costed_task(workspace: Path, task: str, changed: int, tokens: int) -> No
     summary = {"task": task, "attempts": {}, "violations": {}, "findings": {}, "millis": {}, "repairs": 0, "questions": 0, "tokens": kinds, "changed": changed}
     with stats.open("a") as file:
         file.write(json.dumps(summary) + "\n")
-
-
-def predicted(changed: int) -> float:
-    return 20000 * changed**0.5
 
 
 def issues(gh_state) -> list:
@@ -132,26 +133,68 @@ def then_repaired(run_result, count):
     assert len(got) == count, f"got repaired {got!r}"
 
 
-@given(parsers.parse("{count:d} merged tasks whose tokens follow their changed lines"))
-def given_costed_tasks(workspace, count):
-    for i in range(count):
-        changed = round(10 * 1.6**i)
-        jitter = 1.1 if i % 2 == 0 else 0.9
-        add_costed_task(workspace, new_id(), changed, round(predicted(changed) * jitter))
+@given(parsers.parse('a merged task "{task}" using {tokens:d} tokens for {changed:d} changed lines'))
+def given_costed_task(workspace, task, tokens, changed):
+    add_costed_task(workspace, task, changed, tokens)
 
 
-@given(parsers.parse('a merged task "{task}" with {factor:g} times the tokens its changed lines predict'))
-def given_costly_task(workspace, task, factor):
-    add_costed_task(workspace, task, 300, round(predicted(300) * factor))
-
-
-@given(parsers.parse("settings judging a cost beyond {deviations:d} deviations"))
-def given_cost_settings(workspace, settings_sections, deviations):
-    settings_sections.setdefault("state-machine.workflow-review", {})["cost-deviations"] = deviations
+@given(parsers.parse('settings naming the cost check "{check_id}"'))
+def given_cost_check_settings(workspace, settings_sections, check_id):
+    settings_sections.setdefault("state-machine.workflow-review", {})["cost-check"] = check_id
     write_settings(workspace, settings_sections)
 
 
-@then(parsers.parse('the next action names the costly task "{task}"'))
-def then_costly(run_result, task):
+@given(parsers.parse('a cost check "{check_id}" that finds the task "{task}" costly with "{text}"'))
+def given_cost_check_finding(workspace, settings_sections, check_id, task, text):
+    last = f"tail -n 1 <records> | grep -q {shlex.quote(json.dumps({'task': task})[1:-1])}"
+    write_check(workspace, check_id, f"if {last}; then echo {shlex.quote(text)}; exit 1; fi")
+    given_cost_check_settings(workspace, settings_sections, check_id)
+
+
+@given(parsers.parse('a cost check "{check_id}" that records that it ran'))
+def given_cost_check_recording(workspace, settings_sections, tmp_path, check_id):
+    write_check(workspace, check_id, record(tmp_path / "cost.log", check_id))
+    given_cost_check_settings(workspace, settings_sections, check_id)
+
+
+@given(parsers.parse('a cost check "{check_id}" that prints "{text}" and exits {code:d}'))
+def given_cost_check_exiting(workspace, settings_sections, check_id, text, code):
+    write_check(workspace, check_id, f"echo {shlex.quote(text)}; exit {code}")
+    given_cost_check_settings(workspace, settings_sections, check_id)
+
+
+@then(parsers.parse("the cost check has run {count:d} times"))
+def then_cost_check_ran(tmp_path, count):
+    log = tmp_path / "cost.log"
+    got = log.read_text().splitlines() if log.exists() else []
+    assert len(got) == count, f"got {got!r}"
+
+
+@then(parsers.parse('the next action names the costly task "{task}" by the check "{check_id}" with "{text}"'))
+def then_costly(run_result, task, check_id, text):
     got = next_action(run_result).get("costly", [])
-    assert got == [task], f"got costly {got!r}"
+    assert got == [{"task": task, "check": check_id, "output": text + "\n"}], f"got costly {got!r}"
+
+
+@given(parsers.parse("the agent has stopped after using {tokens:d} tokens"))
+def given_stopped(workspace, shampoo_binary, fake_bin, tmp_path, tokens):
+    transcript = tmp_path / "transcript.jsonl"
+    usage = {"input_tokens": tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}
+    transcript.write_text(json.dumps({"type": "assistant", "message": {"id": new_id(), "usage": usage}}) + "\n")
+    hook_input = json.dumps({"hook_event_name": "Stop", "transcript_path": str(transcript)})
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo hook task", stdin=hook_input)
+    assert result.returncode == 0 and "decision" not in json.loads(result.stdout), (
+        f"precondition failed: shampoo hook task exited {result.returncode}: stdout={result.stdout!r}, stderr={result.stderr!r}"
+    )
+
+
+@then(parsers.parse('the record of the task "{task}" has the kind "{kind}"'))
+def then_kind(workspace, task, kind):
+    got = [line.get("kind") for line in merged_tasks(workspace) if line["task"] == task]
+    assert got == [kind], f"got kinds {got!r}"
+
+
+@then(parsers.parse('the record of the task "{task}" has no kind'))
+def then_no_kind(workspace, task):
+    got = ["kind" in line for line in merged_tasks(workspace) if line["task"] == task]
+    assert got == [False], f"got {got!r}"

@@ -1,9 +1,15 @@
 Feature: Review the workflow when tasks ask a human or repair too often
   Among the latest merged tasks, too many that asked a human or entered
-  harness repair, or one that used far more tokens than its size explains,
-  mean the workflow itself needs a review: `shampoo next` says to review it
-  instead of handing a new task. Reviews that keep
-  failing hand the workflow to a human, through an issue.
+  harness repair, or one the project's cost check finds costly, mean the
+  workflow itself needs a review: `shampoo next` says to review it instead
+  of handing a new task. Reviews that keep failing hand the workflow to a
+  human, through an issue.
+
+  What a task may cost for its size and its kind is the project's to judge.
+  shampoo records each merged task and judges no cost itself: it runs the
+  check that `cost-check` names once per merged task, with `<records>` the
+  path of the records up to that task, one JSON object a line. The check
+  exits 0 to let the task go and 1 to find it costly.
 
   Background:
     Given a git repository with a commit
@@ -87,32 +93,85 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo next"
     Then the next action is "continue"
 
-  @sha:5ff67df652f5
-  Scenario: A task costing far more than its size explains reviews the workflow
-    Given 12 merged tasks whose tokens follow their changed lines
-    And a merged task "task-x" with 5 times the tokens its changed lines predict
+  @skip
+  Scenario: A task the cost check finds costly reviews the workflow
+    Given a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
+    And 2 merged tasks that did not
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
     When I run "shampoo next"
-    Then the next action is "review-workflow"
-    And the next action names the costly task "task-x"
+    Then the exit code is 0
+    And the next action is "review-workflow"
+    And the next action names the costly task "task-x" by the check "cost" with "5 times the usual tokens"
 
-  @sha:b1848b08df1b
-  Scenario: A task costing within the spread lets a new task be taken
-    Given 12 merged tasks whose tokens follow their changed lines
-    And a merged task "task-x" with 1.2 times the tokens its changed lines predict
+  @skip
+  Scenario: Tasks the cost check lets go let a new task be taken
+    Given a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
+    And a merged task "task-y" using 1000000 tokens for 3 changed lines
     When I run "shampoo next"
     Then the next action is "take-task"
 
-  @sha:9b2aa8fb9c4e
-  Scenario: Too few tasks to compare judge no cost
-    Given 8 merged tasks whose tokens follow their changed lines
-    And a merged task "task-x" with 5 times the tokens its changed lines predict
+  @skip
+  Scenario: Without a cost check no task is costly
+    Given 12 merged tasks that did not
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
     When I run "shampoo next"
     Then the next action is "take-task"
 
-  @sha:3c31c0d60824
-  Scenario: The settings widen the spread a cost may take
-    Given settings judging a cost beyond 20 deviations
-    And 12 merged tasks whose tokens follow their changed lines
-    And a merged task "task-x" with 5 times the tokens its changed lines predict
+  @skip
+  Scenario: The cost of a task is judged once
+    Given a cost check "cost" that records that it ran
+    And 2 merged tasks that did not
+    And "shampoo next" has run
     When I run "shampoo next"
     Then the next action is "take-task"
+    And the cost check has run 2 times
+
+  @skip
+  Scenario: A cost check that misbehaves is a workflow failure
+    Given a cost check "cost" that prints "no such field" and exits 2
+    And 1 merged task that did not
+    When I run "shampoo next"
+    Then the exit code is 2
+    And stderr contains "no such field"
+
+  @skip
+  Scenario: A cost check that does not exist is a workflow failure
+    Given settings naming the cost check "missing"
+    And 1 merged task that did not
+    When I run "shampoo next"
+    Then the exit code is 2
+    And stderr contains "missing"
+
+  @skip
+  Scenario: The branch opened for a workflow review is recorded as one
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "shampoo next" has said to review the workflow
+    And a branch "fix-policies"
+    And "shampoo guard task" has run
+    And the branch "fix-policies" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "fix-policies" has the kind "workflow"
+
+  @skip
+  Scenario: The branch of a workflow review is recorded as one at its first stop
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "shampoo next" has said to review the workflow
+    And a branch "fix-policies"
+    And the agent has stopped after using 1000 tokens
+    And the branch "fix-policies" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "fix-policies" has the kind "workflow"
+
+  @skip
+  Scenario: A task taken after a workflow review was passed over has no kind
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "shampoo next" has said to review the workflow
+    And "shampoo next" has run
+    And a branch "task-a"
+    And "shampoo guard task" has run
+    And the branch "task-a" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "task-a" has no kind
