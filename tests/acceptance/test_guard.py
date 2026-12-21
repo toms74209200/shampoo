@@ -1,4 +1,5 @@
 import json
+import os
 import secrets
 import shlex
 import subprocess
@@ -151,3 +152,63 @@ def given_ignored(workspace, path):
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a") as file:
         file.write(f"/{path}\n")
+
+
+@given(parsers.parse('"{path}" is marked "{mark}" in the index'))
+def given_marked(workspace, path, mark):
+    subprocess.run(["git", "-C", str(workspace), "update-index", f"--{mark}", path], check=True)
+
+
+@given(parsers.parse('"{path}" is deleted'))
+def given_deleted(workspace, path):
+    (workspace / path).unlink()
+
+
+@given(parsers.parse('a sparse checkout without "{directory}"'))
+def given_sparse_checkout(workspace, directory):
+    subprocess.run(
+        ["git", "-C", str(workspace), "sparse-checkout", "set", "--no-cone", "/*", f"!/{directory}/"], check=True
+    )
+    assert not (workspace / directory).exists()
+
+
+@given(parsers.parse('"{path}" is rewritten at the same size in the second it was staged'))
+def given_rewritten_when_staged(workspace, path):
+    git = ["git", "-C", str(workspace)]
+    file = workspace / path
+    second = int(file.stat().st_mtime) - 60
+    subprocess.run([*git, "config", "core.trustctime", "false"], check=True)
+    os.utime(file, (second, second))
+    subprocess.run([*git, "add", path], check=True)
+    os.utime(workspace / ".git" / "index", (second, second))
+    file.write_text(file.read_text()[::-1])
+    os.utime(file, (second, second))
+
+
+@given(parsers.parse('the temporary directory is "{path}" in the worktree'))
+def given_temporary_directory(workspace, monkeypatch, path):
+    (workspace / path).mkdir()
+    monkeypatch.setenv("TMPDIR", str(workspace / path))
+
+
+@given("a split index")
+def given_split_index(workspace):
+    git = ["git", "-C", str(workspace)]
+    subprocess.run([*git, "config", "core.splitIndex", "true"], check=True)
+    subprocess.run([*git, "update-index", "--split-index"], check=True)
+
+
+def index_files(workspace: Path) -> dict[str, bytes]:
+    git_dir = workspace / ".git"
+    return {file.name: file.read_bytes() for file in [git_dir / "index", *git_dir.glob("sharedindex.*")]}
+
+
+@given("the index is noted", target_fixture="noted_index")
+def given_index_noted(workspace):
+    return index_files(workspace)
+
+
+@then("the index is as noted")
+def then_index_as_noted(workspace, noted_index):
+    files = index_files(workspace)
+    assert files == noted_index, f"expected {sorted(noted_index)} unchanged, got {sorted(files)}"
