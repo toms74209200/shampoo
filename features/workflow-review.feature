@@ -71,6 +71,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the next action names 1 question
 
   @skip
+  @sha:189167c59e35
   Scenario: The issue handing the workflow to a human says what was recorded of the tasks
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
@@ -92,6 +93,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "close this issue"
 
   @skip
+  @sha:6e2c01b6a31f
   Scenario: A long output of the cost check still hands the workflow to a human
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with 200000 characters

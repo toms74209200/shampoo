@@ -13,6 +13,7 @@ Feature: Ask a human
     And a branch "task-a"
 
   @skip
+  @sha:1149570ef331
   Scenario: A question opens an issue and records it
     When I run "shampoo ask" with the question
       | title        | How should pull requests be merged?                  |
@@ -34,6 +35,7 @@ Feature: Ask a human
     And the issue says "reply here and close this issue"
 
   @skip
+  @sha:6a5c2c430d34
   Scenario: The issue of a question says where the work was
     Given a changed file "lib.go"
     And the changes are committed
@@ -44,6 +46,7 @@ Feature: Ask a human
     And the issue names the changed files "lib.go, main.go"
 
   @skip
+  @sha:48da813237bc
   Scenario: The issue of a question lists at most 20 changed files
     Given 23 changed files
     When I run "shampoo ask" with a question
@@ -51,6 +54,7 @@ Feature: Ask a human
     And the issue says "3 more"
 
   @skip
+  @sha:8b42da326d53
   Scenario: A question asked on the default branch has no changed file
     Given the default branch is checked out
     When I run "shampoo ask" with a question
@@ -59,6 +63,7 @@ Feature: Ask a human
     And the issue names 0 changed files
 
   @skip
+  @sha:249ce5bc838f
   Scenario: A question missing fields is a workflow failure naming each
     When I run "shampoo ask" with a question without its "background, tradeoffs, references"
     Then the exit code is 2
@@ -68,6 +73,7 @@ Feature: Ask a human
     And no issue is open
 
   @skip
+  @sha:4b4ba676090c
   Scenario: A question with a title too long is a workflow failure
     When I run "shampoo ask" with a question whose title has 73 characters
     Then the exit code is 2
@@ -76,6 +82,7 @@ Feature: Ask a human
     And no issue is open
 
   @skip
+  @sha:8da7e451ef1e
   Scenario: A question is counted for its task
     Given a check "lint" that exits 0
     And a rule guarding edit with check "lint"
