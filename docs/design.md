@@ -214,10 +214,15 @@ A check runs; a judge decides. A check only leaves results (its exit code, its o
 A guard:
 1. Selects the rules that guard the transition and whose paths cover what changed
 2. Runs their checks once each, in the order of `needs`. Rules pointing to the same check share its run
-3. After each check, judges every selected rule pointing to it
+3. After each check, judges every selected rule pointing to it, and skips the checks that need it if it failed
 4. Stops when a judgment reaches a stop and sends the work to harness repair: the remaining checks are not run
 
-`needs` only orders checks; it stops nothing.
+A check that needs a failed check is skipped, since its result would only repeat that failure; the checks that do not need it still run.
+- **A check failed** when a selected rule judges its exit code as a task failure or a workflow failure, or when no selected rule judges its exit code and it is not zero. A charge to a budget is not a failure, and a violation found by a judge command is in its results, not a failure of the check: neither skips anything
+- **Skipping is transitive**: a check that needs a skipped check is skipped too. The report names each skipped check and the check whose failure skipped it
+- **A skipped check does not run**, nor do the judge commands of its rules; its exceptions are not counted and its time budget is not charged
+- **The rules of a skipped check are not judged when a rule of the failed check already fails the transition**: the failure is charged once, to that rule
+- **They fail when no rule of the failed check does**, since the transition would otherwise pass with checks that never ran. Every rule skipped by that failure is judged and charged to its own budget: a task failure when the failed check exited 1, a workflow failure otherwise, so that repeated failures still reach a stop. The report has the failed check's output
 
 The state machine (§2) is shampoo's own. Its transitions are bound to the agent's hooks, CI and GitHub, so a project names them (`edit`, `task`, `pr`, `milestone`) and does not define them.
 
@@ -345,7 +350,7 @@ The flow of one task:
 
 ## 12. State and ledger
 - **State** is derived from git and GitHub (a branch per task in its own worktree, the PR, whether it is merged). There is no separate state file to drift
-- **Ledger**: JSON Lines in the git common directory, shared by all worktrees and not tracked. Each judgment at a transition is appended as one line: task (its branch), transition, rule, check, outcome, the check's duration and, for a rule that allows exceptions, their count. Rate, repair, workflow-failure, review-convergence and time budgets are counted from it. A line is written in one append, so worktrees writing at once do not interleave lines, and a broken last line is skipped
+- **Ledger**: JSON Lines in the git common directory, shared by all worktrees and not tracked. Each judgment at a transition is appended as one line: task (its branch), transition, rule, check, outcome, the check's duration, for a rule that allows exceptions, their count and, for a rule failed because its check was skipped (§7), `skipped`, so that the line is not a run in the check's time budget. Rate, repair, workflow-failure, review-convergence and time budgets are counted from it. A line is written in one append, so worktrees writing at once do not interleave lines, and a broken last line is skipped
 - **Statistics**: a separate JSON Lines file beside the ledger, one line per merged task: attempts per transition, violations per rule, findings per policy, questions to a human, entries into harness repair, run time per check. It is the evidence for tuning budgets and for drift (§3.2), and for the workflow review (§5.4), whose reviews are lines of their own, `{"review": "workflow"}`, or `{"review": "human", "issue": "<url>"}` when handed to a human
 - **Token usage**: at a stop, the hook's input names the agent's transcript, and the task guard adds the tokens used since the previous stop to the task, by kind (input, cache creation, cache read, output) and kept apart, so that a cost can be derived from them; with them it records the lines changed since the merge-base. Only Claude Code's transcripts are read: the session's, and those of its subagents, kept beside it in `<session>/subagents/`; their messages carry their usage, and a message written more than once counts once. Each transcript is read on from where it was last read, so a subagent still running at a stop is counted at the next. Other agents and a hook without a transcript record nothing; a stop on the default branch reads the transcript but records nothing, since no task is there. How far a transcript has been read is per-worktree state, so a session that goes on to the next task does not count the earlier task's tokens again. The statistics of a merged task carry its tokens by kind and its latest changed lines
 - **Issues shampoo opened**: a JSON Lines file beside the ledger, one line per issue, `{"issue": "<url>", "kind": "question" | "workflow", "task": "<branch>"}`, written when `shampoo ask` (§5.3) or the workflow review (§5.4) opens one. Unlike the ledger, it is not compacted: a question outlives the task that asked it. Whether an issue is open comes from GitHub
