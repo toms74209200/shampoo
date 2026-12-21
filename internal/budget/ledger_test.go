@@ -97,6 +97,7 @@ func TestOverruns(t *testing.T) {
 		{name: "when Overruns with a run judged by several rules then returns one", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: target, Millis: 20}, {Run: "a", Check: target, Millis: 20}}, want: 1},
 		{name: "when Overruns with a run at the limit then returns zero", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: target, Millis: 10}}, want: 0},
 		{name: "when Overruns with another check over the limit then returns zero", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: other, Millis: 20}}, want: 0},
+		{name: "when Overruns with a skipped check after a run over the limit then returns the run", limit: 10, runs: 1, lines: []Line{{Run: "a", Check: target, Millis: 20}, {Run: "b", Check: target, Skipped: true}}, want: 1},
 		{name: "when Overruns with runs at different transitions then returns their count", limit: 10, runs: 2, lines: []Line{{Run: "a", Transition: "edit", Check: target, Millis: 20}, {Run: "b", Transition: "task", Check: target, Millis: 20}}, want: 2},
 	}
 	for _, tt := range tests {

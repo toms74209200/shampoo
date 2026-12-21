@@ -91,7 +91,6 @@ Feature: Guard a transition
     When I run "shampoo guard edit"
     Then the checks ran in the order "build", "acceptance"
 
-  @skip
   @sha:cf230dc7a5e4
   Scenario: A violation within its budget does not stop the checks that do not need its check
     Given a check "build" that exits 1
@@ -103,7 +102,6 @@ Feature: Guard a transition
     Then the exit code is 1
     And the check "lint" has run once
 
-  @skip
   @sha:e9776d735272
   Scenario: A check is skipped when a check it needs fails
     Given a check "build" that exits 1
@@ -116,7 +114,6 @@ Feature: Guard a transition
     And the check "acceptance" has not run
     And stderr contains "check acceptance is skipped: check build failed"
 
-  @skip
   @sha:d42c07679204
   Scenario: A check that needs a skipped check is skipped
     Given a check "build" that exits 1
@@ -131,7 +128,6 @@ Feature: Guard a transition
     And the check "acceptance" has not run
     And stderr contains "check acceptance is skipped: check build failed"
 
-  @skip
   @sha:a7b3b7824872
   Scenario: A failed check that no rule judges fails the rules of the checks that need it
     Given a check "build" that prints "cannot compile" and exits 1
@@ -144,7 +140,6 @@ Feature: Guard a transition
     And stderr contains "scenarios"
     And stderr contains "cannot compile"
 
-  @skip
   @sha:d23b686309e0
   Scenario: A misbehaving check that no rule judges is a workflow failure of the rules that need it
     Given a check "build" that exits 2
@@ -155,7 +150,6 @@ Feature: Guard a transition
     Then the exit code is 2
     And the check "acceptance" has not run
 
-  @skip
   @sha:1e5673636d80
   Scenario: Repeated failures of a check that no rule judges send the work to harness repair
     Given a check "build" that exits 1
@@ -168,7 +162,6 @@ Feature: Guard a transition
     Then the exit code is 3
     And stderr contains "scenarios exceeds its budget"
 
-  @skip
   @sha:0ae775087671
   Scenario: A check charging its budget does not skip the checks that need it
     Given a check "build" that exits 3
@@ -180,7 +173,6 @@ Feature: Guard a transition
     Then the exit code is 0
     And the check "acceptance" has run once
 
-  @skip
   @sha:bf8b658d0a1d
   Scenario: A violation found by a judge command does not skip the checks that need its check
     Given a check "test" that exits 0

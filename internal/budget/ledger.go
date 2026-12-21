@@ -19,6 +19,7 @@ type Line struct {
 	Outcome    rule.Outcome  `json:"outcome"`
 	Millis     int64         `json:"millis"`
 	Exceptions *int          `json:"exceptions,omitempty"`
+	Skipped    bool          `json:"skipped,omitempty"`
 	Tokens     *usage.Tokens `json:"tokens,omitempty"`
 	Changed    int           `json:"changed,omitempty"`
 }
@@ -94,7 +95,7 @@ func Overruns(lines []Line, check string, limit int64, runs int) int {
 		if len(seen) == runs && !seen[line.Run] {
 			break
 		}
-		if line.Check != check || seen[line.Run] {
+		if line.Check != check || line.Skipped || seen[line.Run] {
 			continue
 		}
 		seen[line.Run] = true
