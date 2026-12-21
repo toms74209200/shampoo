@@ -262,6 +262,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:7be0b628e041
   Scenario Outline: A change to a file whose changes git is told to pass over is checked
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "README.md" with check "lint"
@@ -277,6 +278,7 @@ Feature: Guard a transition
       | skip-worktree    |
 
   @skip
+  @sha:bf8a01a2896b
   Scenario: The deletion of a file assumed unchanged is checked
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "README.md" with check "lint"
@@ -287,6 +289,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:36c2810d2c99
   Scenario: A file left out of a sparse checkout is not a change
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "docs/guide.md" with check "lint"
@@ -299,6 +302,7 @@ Feature: Guard a transition
     And the check "lint" has not run
 
   @skip
+  @sha:cf96b4dc268f
   Scenario: A file written outside a sparse checkout is checked
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "docs/new.md" with check "lint"
@@ -311,6 +315,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:e33a43fc1e93
   Scenario: A file rewritten at the same size in the second it was staged is checked
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "README.md" with check "lint"
@@ -320,6 +325,7 @@ Feature: Guard a transition
     And the check "lint" has run once
 
   @skip
+  @sha:a9df2ec3f5f3
   Scenario: A temporary directory inside the worktree adds nothing to the change
     Given a check "lint" that records that it ran
     And a rule guarding task for paths "tmp/**" with check "lint"
@@ -329,6 +335,7 @@ Feature: Guard a transition
     And the check "lint" has not run
 
   @skip
+  @sha:737e5865bb3b
   Scenario: A guard leaves the user's index as it was
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
@@ -340,6 +347,7 @@ Feature: Guard a transition
     And the index is as noted
 
   @skip
+  @sha:a7594775eb0d
   Scenario: A guard leaves a split index as it was
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
