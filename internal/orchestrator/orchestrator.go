@@ -253,7 +253,12 @@ func Next(dir string) (next.Action, error) {
 			}
 			return next.ReviewingWorkflow(s), nil
 		case next.Escalating:
-			created, err := gh("issue", "create", "--title", s.Title, "--body", s.Body)
+			recorded, err := files.Optional(issuesPath)
+			if err != nil {
+				return nil, err
+			}
+			handed := question.Escalate(s.Due, question.Records(recorded), state.Source)
+			created, err := gh("issue", "create", "--title", handed.Title, "--body", handed.Body)
 			if err != nil {
 				return nil, fmt.Errorf("next: %w", err)
 			}
@@ -320,7 +325,23 @@ func Ask(dir string, input io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	issue, err := question.Parse(asked, branch)
+	commit, err := repo.Head()
+	if err != nil {
+		return "", err
+	}
+	base, err := repo.Base()
+	if err != nil {
+		return "", err
+	}
+	tree, err := repo.Snapshot()
+	if err != nil {
+		return "", err
+	}
+	changed, err := repo.Changed(base, tree)
+	if err != nil {
+		return "", err
+	}
+	issue, err := question.Parse(asked, question.Work{Branch: branch, Commit: commit, Changed: changed})
 	if err != nil {
 		return "", err
 	}

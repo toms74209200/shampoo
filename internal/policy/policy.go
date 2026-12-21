@@ -63,11 +63,29 @@ const asking = `# Asking a human (shampoo)
 When you cannot settle a decision, or a policy tells you to ask, decide, go on
 with the work, and ask a human without waiting for the answer:
 
-    echo '{"decision": "...", "alternatives": "...", "tradeoffs": "..."}' | shampoo ask
+    shampoo ask <<'EOF'
+    {
+      "title": "...",
+      "background": "...",
+      "decision": "...",
+      "alternatives": "...",
+      "tradeoffs": "...",
+      "references": ["...", "..."]
+    }
+    EOF
 
-- decision: what you decided
+Write for a reader who has not followed the work and has only the issue: name
+things in full, and explain any term the project does not define. Every field is
+required:
+
+- title: the question or its topic, one line of at most 72 characters
+- background: what the task is, what you found, and why it forces a decision
+- decision: what you decided, and why
 - alternatives: how else it could be built
-- tradeoffs: what each costs, such as ease of use
+- tradeoffs: what each choice costs and gains, such as ease of use
+- references: where to look, one per entry: files with lines, issues, pull
+  requests, docs
 
+shampoo adds the branch, the commit and the paths of the changed files.
 The answer comes later in the issue, as feedback for later tasks.
 `

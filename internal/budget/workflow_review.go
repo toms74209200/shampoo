@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/toms74209200/shampoo/internal/settings"
+	"github.com/toms74209200/shampoo/internal/usage"
 )
 
 var ErrCostCheck = errors.New("the cost check misbehaved")
@@ -27,10 +28,14 @@ type StatLine struct {
 type Stat interface{ stat() }
 
 type MergedTask struct {
-	Task      string
-	Questions int
-	Repairs   int
-	Record    string
+	Task       string
+	Questions  int
+	Repairs    int
+	Violations map[string]int
+	Findings   map[string]int
+	Tokens     *usage.Tokens
+	Changed    int
+	Record     string
 }
 
 type CostJudged struct {
@@ -64,13 +69,19 @@ func (CostJudged) stat()       {}
 func ParseStats(data []byte) []Stat {
 	var stats []Stat
 	for _, raw := range bytes.Split(data, []byte("\n")) {
-		var line StatLine
+		var line struct {
+			StatLine
+			Violations map[string]int `json:"violations"`
+			Findings   map[string]int `json:"findings"`
+			Tokens     *usage.Tokens  `json:"tokens"`
+			Changed    int            `json:"changed"`
+		}
 		if err := json.Unmarshal(raw, &line); err != nil {
 			continue
 		}
 		verdict := map[bool]CostVerdict{true: Costly{Task: line.Task, Check: line.Check, Output: line.Output}, false: Affordable{}}[line.Costly]
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Record: string(raw)},
+			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Tokens: line.Tokens, Changed: line.Changed, Record: string(raw)},
 			"workflow": WorkflowReviewed{},
 			"human":    HumanReviewed{Issue: line.Issue},
 			"cost":     CostJudged{Task: line.Task, Verdict: verdict},
@@ -93,10 +104,19 @@ type Review struct {
 	Costly   []Costly
 }
 
+type CostlyTask struct {
+	Task   MergedTask
+	Check  string
+	Output string
+}
+
 type Escalate struct {
-	Asked    []string
-	Repaired []string
-	Costly   []Costly
+	Failed   int
+	Limits   settings.WorkflowReview
+	Merged   int
+	Asked    []MergedTask
+	Repaired []MergedTask
+	Costly   []CostlyTask
 }
 
 func (Steady) due()   {}
@@ -130,37 +150,38 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
 			}
 		}
 	}
-	var asked, repaired []string
-	var costly []Costly
 	recent := since[max(0, len(since)-limits.Tasks):]
+	review, escalate := Review{}, Escalate{Limits: limits, Merged: len(recent)}
 	for _, stat := range recent {
 		if stat.Questions > 0 {
-			asked = append(asked, stat.Task)
+			review.Asked, escalate.Asked = append(review.Asked, stat.Task), append(escalate.Asked, stat)
 		}
 		if stat.Repairs > 0 {
-			repaired = append(repaired, stat.Task)
+			review.Repaired, escalate.Repaired = append(review.Repaired, stat.Task), append(escalate.Repaired, stat)
 		}
 	}
 	for _, verdict := range judged {
-		if slices.ContainsFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task }) && !slices.Contains(costly, verdict) {
-			costly = append(costly, verdict)
+		at := slices.IndexFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task })
+		if at >= 0 && !slices.Contains(review.Costly, verdict) {
+			review.Costly = append(review.Costly, verdict)
+			escalate.Costly = append(escalate.Costly, CostlyTask{Task: recent[at], Check: verdict.Check, Output: verdict.Output})
 		}
 	}
-	if len(asked) <= limits.MaxQuestions && len(repaired) <= limits.MaxRepairs && len(costly) == 0 {
+	if len(review.Asked) <= limits.MaxQuestions && len(review.Repaired) <= limits.MaxRepairs && len(review.Costly) == 0 {
 		return Steady{}
 	}
-	failed, after := 0, merged
+	after := merged
 	for i, at := range slices.Backward(reviews) {
 		if humans[i] || after-at > limits.Tasks {
 			break
 		}
-		failed++
+		escalate.Failed++
 		after = at
 	}
-	if failed > limits.MaxFailedAttempts {
-		return Escalate{Asked: asked, Repaired: repaired, Costly: costly}
+	if escalate.Failed > limits.MaxFailedAttempts {
+		return escalate
 	}
-	return Review{Asked: asked, Repaired: repaired, Costly: costly}
+	return review
 }
 
 type Costing struct {
