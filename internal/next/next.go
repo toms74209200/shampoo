@@ -21,6 +21,7 @@ type Observation struct {
 	Default      bool
 	MaxOpen      int
 	Due          budget.Due
+	Uncosted     []budget.Costing
 	Verdict      rule.Outcome
 	Base         string
 	Tree         string
@@ -73,7 +74,12 @@ type Starting struct{}
 type DueReview struct {
 	Asked    []string
 	Repaired []string
-	Costly   []string
+	Costly   []budget.Costly
+}
+
+type Judging struct {
+	Costings []budget.Costing
+	Opened   question.Open
 }
 
 type NoSource struct{ Source string }
@@ -85,7 +91,7 @@ type Blocked struct{ Questions []string }
 type ReviewingWorkflow struct {
 	Asked    []string
 	Repaired []string
-	Costly   []string
+	Costly   []budget.Costly
 }
 
 type Escalating struct {
@@ -147,6 +153,7 @@ func (Merged) state()            {}
 
 func (Settled) observed()    {}
 func (Starting) observed()   {}
+func (Judging) observed()    {}
 func (NoSource) observed()   {}
 func (DueReview) observed()  {}
 func (Escalating) observed() {}
@@ -167,7 +174,7 @@ type Action struct {
 	Questions    []string          `json:"questions,omitempty"`
 	Asked        []string          `json:"asked,omitempty"`
 	Repaired     []string          `json:"repaired,omitempty"`
-	Costly       []string          `json:"costly,omitempty"`
+	Costly       []budget.Costly   `json:"costly,omitempty"`
 }
 
 type Failure struct {
@@ -400,11 +407,14 @@ func Start(o Observation, opened question.Open) Observed {
 	if len(opened.Questions) > o.MaxOpen {
 		return Settled{State: Blocked{Questions: opened.Questions}}
 	}
+	if len(o.Uncosted) > 0 {
+		return Judging{Costings: o.Uncosted, Opened: opened}
+	}
 	switch due := o.Due.(type) {
 	case budget.Review:
 		return DueReview{Asked: due.Asked, Repaired: due.Repaired, Costly: due.Costly}
 	case budget.Escalate:
-		body := "Workflow reviews keep failing: the tasks below still ask a human, repair the harness too often or cost far more tokens than their size explains. Review the workflow, then close this issue.\n\nAsked a human:\n"
+		body := "Workflow reviews keep failing: the tasks below still ask a human, repair the harness too often or cost more than the project's cost check lets go. Review the workflow, then close this issue.\n\nAsked a human:\n"
 		for _, task := range due.Asked {
 			body += "- " + task + "\n"
 		}
@@ -413,8 +423,8 @@ func Start(o Observation, opened question.Open) Observed {
 			body += "- " + task + "\n"
 		}
 		body += "\nCostly:\n"
-		for _, task := range due.Costly {
-			body += "- " + task + "\n"
+		for _, costly := range due.Costly {
+			body += "- " + costly.Task + "\n"
 		}
 		return Escalating{Title: "Review the workflow: reviews keep failing", Body: body}
 	case budget.Steady:

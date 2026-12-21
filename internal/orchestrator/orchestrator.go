@@ -27,6 +27,7 @@ import (
 	"github.com/toms74209200/shampoo/internal/rule"
 	"github.com/toms74209200/shampoo/internal/settings"
 	"github.com/toms74209200/shampoo/internal/setup"
+	"github.com/toms74209200/shampoo/internal/shell"
 	"github.com/toms74209200/shampoo/internal/workflow"
 )
 
@@ -69,12 +70,14 @@ func Next(dir string) (next.Action, error) {
 		return out, nil
 	}
 	issuesPath := filepath.Join(repo.CommonDir, "shampoo", "issues.jsonl")
+	openingPath := filepath.Join(repo.GitDir, "shampoo", "opening")
 	statsPath := filepath.Join(repo.CommonDir, "shampoo", "stats.jsonl")
 	stats, err := files.Optional(statsPath)
 	if err != nil {
 		return next.Action{}, err
 	}
-	state.Due = budget.Reviewing(budget.ParseStats(stats), options.WorkflowReview)
+	merged := budget.ParseStats(stats)
+	state.Due, state.Uncosted = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
 	state.Policies, err = Policies(repo.Root)
 	if err != nil {
 		return next.Action{}, err
@@ -168,9 +171,12 @@ func Next(dir string) (next.Action, error) {
 	state.Now = time.Now()
 	state.MaxWait = time.Duration(options.MaxWaitMinutes) * time.Minute
 	var act func(next.Observed) (next.State, error)
-	act = func(observed next.Observed) (next.State, error) {
+	act = func(observed next.Observed) (settled next.State, failure error) {
 		switch s := observed.(type) {
 		case next.Starting:
+			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return nil, nil }); err != nil {
+				return nil, err
+			}
 			recorded, err := files.Optional(issuesPath)
 			if err != nil {
 				return nil, err
@@ -185,6 +191,48 @@ func Next(dir string) (next.Action, error) {
 				return nil, fmt.Errorf("next: %w", err)
 			}
 			return act(next.Start(state, opened))
+		case next.Judging:
+			name := options.WorkflowReview.CostCheck
+			source, err := os.ReadFile(filepath.Join(repo.Root, ".shampoo", "checks", name+".toml"))
+			if err != nil {
+				return nil, fmt.Errorf("next: [state-machine.workflow-review] cost-check %q: %w", name, err)
+			}
+			check, err := rule.ParseCheck(name, source)
+			if err != nil {
+				return nil, fmt.Errorf("next: %w", err)
+			}
+			dir, err := os.MkdirTemp("", "shampoo-records-")
+			if err != nil {
+				return nil, err
+			}
+			defer func() { failure = errors.Join(failure, os.RemoveAll(dir)) }()
+			records := filepath.Join(dir, "records.jsonl")
+			for _, costing := range s.Costings {
+				if err := os.WriteFile(records, costing.Records, 0o600); err != nil {
+					return nil, err
+				}
+				code, output, err := shell.Run(repo.Root, strings.ReplaceAll(check.Command, "<records>", records))
+				if err != nil {
+					return nil, fmt.Errorf("next: check %s: %w", name, err)
+				}
+				line, err := budget.ParseCost(costing.Task, name, code, output)
+				if err != nil {
+					return nil, fmt.Errorf("next: %w", err)
+				}
+				encoded, err := json.Marshal(line)
+				if err != nil {
+					return nil, err
+				}
+				if err := files.Update(statsPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
+					return nil, err
+				}
+			}
+			judged, err := files.Optional(statsPath)
+			if err != nil {
+				return nil, err
+			}
+			state.Due, state.Uncosted = budget.Reviewing(budget.ParseStats(judged), options.WorkflowReview), nil
+			return act(next.Start(state, s.Opened))
 		case next.Settled:
 			return s.State, nil
 		case next.Passed:
@@ -198,6 +246,9 @@ func Next(dir string) (next.Action, error) {
 				return nil, err
 			}
 			if err := files.Update(statsPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
+				return nil, err
+			}
+			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return []byte("workflow"), nil }); err != nil {
 				return nil, err
 			}
 			return next.ReviewingWorkflow(s), nil

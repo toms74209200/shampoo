@@ -2,6 +2,7 @@ package run
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -76,14 +77,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	case cli.GuardHook:
 		input, err := io.ReadAll(stdin)
-		if err == nil {
-			err = guard.Usage("", hook.Stop(c.Transition, input))
-		}
 		outcome, report := rule.WorkflowFailure, ""
 		if err == nil {
 			outcome, report, err = guard.Run("", c.Transition)
 		}
-		if err != nil {
+		if err = errors.Join(err, guard.Usage("", hook.Stop(c.Transition, input))); err != nil {
+			outcome = rule.WorkflowFailure
 			report += fmt.Sprintf("shampoo guard: %v\n", err)
 		}
 		encoded, err := json.Marshal(hook.Guard(outcome, report))

@@ -102,6 +102,26 @@ func Run(dir string, transition rule.Transition) (rule.Outcome, string, error) {
 		return rule.WorkflowFailure, "", err
 	}
 	lines := compaction.Kept
+	defaultBranch, err := repo.DefaultBranch()
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
+	err = files.Update(filepath.Join(repo.GitDir, "shampoo", "opening"), func(pending []byte) ([]byte, error) {
+		opening := budget.Open(pending, lines, branch, defaultBranch)
+		for _, line := range opening.Lines {
+			encoded, err := json.Marshal(line)
+			if err != nil {
+				return nil, err
+			}
+			if err := files.Update(ledgerPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
+				return nil, err
+			}
+		}
+		return opening.Pending, nil
+	})
+	if err != nil {
+		return rule.WorkflowFailure, "", err
+	}
 	tree, err := repo.Snapshot()
 	if err != nil {
 		return rule.WorkflowFailure, "", err

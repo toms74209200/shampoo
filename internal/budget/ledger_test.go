@@ -201,6 +201,12 @@ func TestCompact(t *testing.T) {
 			want:   Compaction{Summaries: []Summary{{Task: merged, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Tokens: &usage.Tokens{Input: 11, CacheCreation: 22, CacheRead: 33, Output: 44}, Changed: 7}}},
 		},
 		{
+			name:   "when Compact with the kind of a merged task then returns its summary with the kind without keeping its line",
+			lines:  []Line{{Task: merged, Transition: "open", Kind: "workflow"}},
+			window: 1,
+			want:   Compaction{Summaries: []Summary{{Task: merged, Kind: "workflow", Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}}}},
+		},
+		{
 			name: "when Compact with token usage of an open task then returns it kept",
 			lines: []Line{
 				{Run: "1", Task: open, Transition: "usage", Tokens: &usage.Tokens{Input: 1}, Changed: 5},
