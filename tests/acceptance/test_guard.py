@@ -200,7 +200,8 @@ def given_split_index(workspace):
 
 def index_files(workspace: Path) -> dict[str, bytes]:
     git_dir = workspace / ".git"
-    return {file.name: file.read_bytes() for file in [git_dir / "index", *git_dir.glob("sharedindex.*")]}
+    files = [*git_dir.rglob("index"), *git_dir.rglob("sharedindex.*")]
+    return {str(file.relative_to(git_dir)): file.read_bytes() for file in files}
 
 
 @given("the index is noted", target_fixture="noted_index")
@@ -213,3 +214,36 @@ def then_index_as_noted(workspace, noted_index):
     files = index_files(workspace)
     changed = sorted(name for name in files.keys() | noted_index.keys() if files.get(name) != noted_index.get(name))
     assert not changed, f"expected the index files as noted, but these were added, removed or rewritten: {changed}"
+
+
+@given(parsers.parse('"{path}" is in a merge conflict'))
+def given_merge_conflict(workspace, default_branch, path):
+    git = ["git", "-C", str(workspace)]
+    for switch in (["-c", "theirs"], [default_branch]):
+        subprocess.run([*git, "switch", "-q", *switch], check=True)
+        (workspace / path).write_text(secrets.token_hex(8) + "\n")
+        subprocess.run([*git, "commit", "-q", "-m", "change", path], check=True)
+    subprocess.run([*git, "merge", "theirs"], check=False, capture_output=True)
+    unmerged = subprocess.run([*git, "ls-files", "--unmerged", path], check=True, capture_output=True, text=True)
+    assert unmerged.stdout, f"precondition failed: {path} is not in a conflict"
+
+
+@given(parsers.parse('the git setting "{key}" is "{value}"'))
+def given_git_setting(workspace, key, value):
+    subprocess.run(["git", "-C", str(workspace), "config", key, value], check=True)
+
+
+@given(parsers.parse('a submodule "{path}" with a file touched since it was checked out'))
+def given_touched_submodule(workspace, tmp_path, path):
+    source = tmp_path / "submodule-source"
+    git = ["git", "-C", str(source)]
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    (source / "file.txt").write_text(secrets.token_hex(8) + "\n")
+    subprocess.run([*git, "add", "-A"], check=True)
+    identity = ["-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com"]
+    subprocess.run([*git, *identity, "commit", "-q", "-m", "init"], check=True)
+    add = ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(source), path]
+    subprocess.run(["git", "-C", str(workspace), *add], check=True)
+    file = workspace / path / "file.txt"
+    second = int(file.stat().st_mtime) - 60
+    os.utime(file, (second, second))

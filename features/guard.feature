@@ -350,6 +350,36 @@ Feature: Guard a transition
     Then the exit code is 0
     And the index is as noted
 
+  @skip
+  Scenario: A file in a merge conflict is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And "README.md" is in a merge conflict
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @skip
+  Scenario: A change to a skip-worktree file git is told to expect is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And the git setting "sparse.expectFilesOutsideOfPatterns" is "true"
+    And "README.md" is marked "skip-worktree" in the index
+    And a changed file "README.md"
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @skip
+  Scenario: A guard leaves the index of a submodule as it was
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And a submodule "module" with a file touched since it was checked out
+    And the index is noted
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the index is as noted
+
   @sha:c27c283b5dce
   Scenario: A violation answers a hook in JSON that sends the agent back
     Given a check "lint" that prints "found TODO" and exits 1
