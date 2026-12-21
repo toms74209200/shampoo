@@ -189,6 +189,8 @@ func Parse(id string, data []byte) (Rule, error) {
 	return checked, nil
 }
 
+var humanReviewOutcomes = []string{"applies", "not-applies"}
+
 func parseJudge(command *string, entries map[string]string) (parsedJudge, error) {
 	if command != nil && *command == "" {
 		return nil, fmt.Errorf("%w: a judge command is not empty", ErrInvalid)

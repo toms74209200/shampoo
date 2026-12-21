@@ -13,8 +13,6 @@ const (
 	Question        Outcome = "question"
 )
 
-var humanReviewOutcomes = []string{"applies", "not-applies"}
-
 type Exit struct {
 	Codes map[int]Outcome
 	Other Outcome
