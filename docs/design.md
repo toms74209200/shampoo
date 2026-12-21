@@ -351,6 +351,7 @@ The flow of one task:
 - **Issues shampoo opened**: a JSON Lines file beside the ledger, one line per issue, `{"issue": "<url>", "kind": "question" | "workflow", "task": "<branch>"}`, written when `shampoo ask` (§5.3) or the workflow review (§5.4) opens one. Unlike the ledger, it is not compacted: a question outlives the task that asked it. Whether an issue is open comes from GitHub
 - **Compaction is automatic**: when a guard starts, the tasks whose branch is merged are summarized into statistics, and their lines leave the ledger, except the latest runs of each check within the window (§3.1). The ledger stays the size of the windows and the open tasks
 - **JSON Lines rather than SQLite**: SQLite in Go needs cgo, which complicates cross-building and distributing one static binary, or a pure-Go port with many dependencies. The ledger only appends and reads the latest lines
+- **The tree a guard or a review sees** is the working tree with its untracked files, except the ignored ones. It is built from a copy of the worktree's own index, taken anew each time, so that it follows what the user tracks and ignores now and leaves the user's index as it was
 - **Not in the ledger**: per-worktree state (the latest guard verdict, the last passed tree, and the latest review record) lives in the worktree's own git directory; PR check runs and whether recorded issues are still open come live from GitHub
 
 ## 13. Bootstrapping
