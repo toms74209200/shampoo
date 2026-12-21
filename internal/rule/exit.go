@@ -21,10 +21,18 @@ const (
 
 var humanReviewOutcomes = []string{"applies", "not-applies"}
 
+//sumtype:decl
+type parsedExit interface{ parsedExit() }
+
 type Exit struct {
 	Codes map[int]Outcome
 	Other Outcome
 }
+
+type humanReviewExit struct{}
+
+func (Exit) parsedExit()            {}
+func (humanReviewExit) parsedExit() {}
 
 func (e Exit) Outcome(code int) Outcome {
 	if code == 0 {
@@ -36,27 +44,32 @@ func (e Exit) Outcome(code int) Outcome {
 	return e.Other
 }
 
-func parseExit(entries map[string]string, outcomes []Outcome) (Exit, error) {
+func parseExit(entries map[string]string, outcomes []Outcome) (parsedExit, error) {
 	exit := Exit{Codes: map[int]Outcome{}}
+	humanReview, failure := false, false
 	for key, value := range entries {
 		outcome, least := Outcome(value), 1
 		if slices.Contains(humanReviewOutcomes, value) {
-			outcome, least = Pass, 0
+			outcome, least, humanReview = Pass, 0, true
 		} else if !slices.Contains(outcomes, outcome) {
-			return Exit{}, fmt.Errorf("%w: exit outcome %q", ErrInvalid, value)
+			return nil, fmt.Errorf("%w: exit outcome %q", ErrInvalid, value)
 		}
+		failure = failure || outcome == TaskFailure || outcome == Budget
 		if key == "other" {
 			exit.Other = outcome
 			continue
 		}
 		code, err := strconv.Atoi(key)
 		if err != nil || code < least {
-			return Exit{}, fmt.Errorf("%w: exit code %q", ErrInvalid, key)
+			return nil, fmt.Errorf("%w: exit code %q", ErrInvalid, key)
 		}
 		exit.Codes[code] = outcome
 	}
 	if exit.Other == "" {
-		return Exit{}, fmt.Errorf("%w: exit has no other", ErrInvalid)
+		return nil, fmt.Errorf("%w: exit has no other", ErrInvalid)
+	}
+	if humanReview && !failure {
+		return humanReviewExit{}, nil
 	}
 	return exit, nil
 }

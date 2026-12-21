@@ -3,7 +3,6 @@ package rule
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -109,14 +108,21 @@ func Parse(id string, data []byte) (Rule, error) {
 		}
 		return Unchecked{ID: id, Statement: file.Rule, Reason: file.Unchecked}, nil
 	}
-	if file.Judge != nil {
-		outcomes := slices.Collect(maps.Values(file.Judge.Exit))
-		if slices.ContainsFunc(outcomes, func(outcome string) bool { return slices.Contains(humanReviewOutcomes, outcome) }) && !slices.Contains(outcomes, string(TaskFailure)) && !slices.Contains(outcomes, string(Budget)) {
-			return HumanReviewOnly{ID: id}, nil
-		}
+	if !ids.MatchString(file.Check) {
+		return nil, fmt.Errorf("%w: %s: a rule has the id of its check, or a reason for having none", ErrInvalid, id)
 	}
-	if !ids.MatchString(file.Check) || len(file.Transitions) == 0 {
-		return nil, fmt.Errorf("%w: %s: a rule has the id of its check and its transitions, or a reason for having none", ErrInvalid, id)
+	if file.Judge == nil {
+		return nil, fmt.Errorf("%w: %s: a rule has a judge", ErrInvalid, id)
+	}
+	if meta.IsDefined("judge", "command") && file.Judge.Command == "" {
+		return nil, fmt.Errorf("%w: %s: a judge command is not empty", ErrInvalid, id)
+	}
+	parsed, err := parseExit(file.Judge.Exit, []Outcome{TaskFailure, WorkflowFailure, Budget})
+	if err != nil {
+		return nil, fmt.Errorf("%s: judge: %w", id, err)
+	}
+	if _, guards := parsed.(Exit); guards && len(file.Transitions) == 0 {
+		return nil, fmt.Errorf("%w: %s: a rule has the transitions it guards", ErrInvalid, id)
 	}
 	checked := Checked{ID: id, Statement: file.Rule, Check: file.Check}
 	for _, name := range file.Transitions {
@@ -146,20 +152,6 @@ func Parse(id string, data []byte) (Rule, error) {
 		}
 		checked.Paths.patterns = append(checked.Paths.patterns, regexp.MustCompile("^"+expr.String()+"$"))
 	}
-	if file.Judge == nil {
-		return nil, fmt.Errorf("%w: %s: a rule has a judge", ErrInvalid, id)
-	}
-	exit, err := parseExit(file.Judge.Exit, []Outcome{TaskFailure, WorkflowFailure, Budget})
-	if err != nil {
-		return nil, fmt.Errorf("%s: judge: %w", id, err)
-	}
-	checked.Judge = ByExit{Exit: exit}
-	if meta.IsDefined("judge", "command") {
-		if file.Judge.Command == "" {
-			return nil, fmt.Errorf("%w: %s: a judge command is not empty", ErrInvalid, id)
-		}
-		checked.Judge = ByCommand{Command: file.Judge.Command, Exit: exit}
-	}
 	checked.Budget, err = parseCounts(file.Budget, checked.Transitions, 0, Count{Violations: 10, Runs: 20}, Count{Violations: 2, Runs: 20})
 	if err != nil {
 		return nil, fmt.Errorf("%s: budget: %w", id, err)
@@ -178,6 +170,15 @@ func Parse(id string, data []byte) (Rule, error) {
 			return nil, fmt.Errorf("%w: %s: exceptions have a file inside the repository and a limit of at least zero", ErrInvalid, id)
 		}
 		checked.Exceptions = &Exceptions{File: path, Limit: limit}
+	}
+	switch exit := parsed.(type) {
+	case humanReviewExit:
+		return HumanReviewOnly{ID: id}, nil
+	case Exit:
+		checked.Judge = ByExit{Exit: exit}
+		if file.Judge.Command != "" {
+			checked.Judge = ByCommand{Command: file.Judge.Command, Exit: exit}
+		}
 	}
 	return checked, nil
 }
