@@ -466,7 +466,7 @@ func Review(dir string, input io.Reader) (rule.Outcome, string, error) {
 	limit := budget.Reviews{Attempts: options.ReviewAttempts, Max: options.MaxReviews}
 	var lines []budget.Line
 	err = files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
-		for _, line := range budget.Reviewed(ledger, run, branch, findings, limit) {
+		for _, line := range budget.Reviewed(ledger, run, branch, findings, limit, time.Now()) {
 			encoded, err := json.Marshal(line)
 			if err != nil {
 				return nil, err

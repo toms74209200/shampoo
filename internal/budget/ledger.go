@@ -23,6 +23,7 @@ type Line struct {
 	Tokens     *usage.Tokens `json:"tokens,omitempty"`
 	Changed    int           `json:"changed,omitempty"`
 	Kind       string        `json:"kind,omitempty"`
+	Facts      Facts         `json:"facts,omitempty"`
 }
 
 type Summary struct {
@@ -36,6 +37,7 @@ type Summary struct {
 	Questions  int              `json:"questions"`
 	Tokens     *usage.Tokens    `json:"tokens,omitempty"`
 	Changed    int              `json:"changed,omitempty"`
+	Telemetry
 }
 
 func Used(run, branch, defaultBranch string, tokens usage.Tokens, changed int) []Line {
@@ -127,7 +129,7 @@ func Compact(lines []Line, open []string, window int) Compaction {
 	latest, runs := map[string]int{}, map[string]int{}
 	keep := make([]bool, len(lines))
 	for i, line := range slices.Backward(lines) {
-		if line.Tokens != nil || line.Kind != "" {
+		if line.Tokens != nil || line.Kind != "" || line.Transition == Observed {
 			keep[i] = slices.Contains(open, line.Task)
 			continue
 		}
@@ -163,10 +165,13 @@ func Compact(lines []Line, open []string, window int) Compaction {
 		if !ok {
 			at = len(summaries)
 			index[line.Task] = at
-			summaries = append(summaries, Summary{Task: line.Task, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}})
+			summaries = append(summaries, Summary{Task: line.Task, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Telemetry: ParseTelemetry(lines, line.Task)})
 		}
 		if line.Kind != "" {
 			summaries[at].Kind = line.Kind
+			continue
+		}
+		if line.Transition == Observed {
 			continue
 		}
 		if t := line.Tokens; t != nil {
