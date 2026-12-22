@@ -54,13 +54,28 @@ from pathlib import Path
 
 state = Path({state!r})
 args = sys.argv[1:]
-if args[:2] == ["pr", "view"]:
+if (state / "failing").exists() and args[:2] == (state / "failing").read_text().split():
+    print("HTTP 502: Bad Gateway", file=sys.stderr)
+    sys.exit(1)
+if args[:2] == ["pr", "list"]:
+    opened = [json.loads((state / "pr.json").read_text())] if (state / "pr.json").exists() else []
+    print(json.dumps([{{"number": pr["number"], "state": pr["state"], "isCrossRepository": False}} for pr in opened]))
+elif args[:2] == ["pr", "view"]:
     if not (state / "pr.json").exists():
         print("no pull requests found", file=sys.stderr)
         sys.exit(1)
     print((state / "pr.json").read_text())
 elif args[:2] == ["run", "list"]:
-    print((state / "runs.json").read_text())
+    lists = int((state / "lists").read_text()) + 1
+    (state / "lists").write_text(str(lists))
+    if (state / "lists-until-failure").exists() and lists > int((state / "lists-until-failure").read_text()):
+        print("HTTP 502: Bad Gateway", file=sys.stderr)
+        sys.exit(1)
+    runs = json.loads((state / "runs.json").read_text())
+    for run in runs:
+        if lists <= run.pop("running_for", 0):
+            run.update(status="in_progress", conclusion="")
+    print(json.dumps(runs))
 elif args[:2] == ["pr", "merge"]:
     with (state / "merges.log").open("a") as log:
         log.write(" ".join(args) + "\\n")
@@ -106,6 +121,7 @@ def gh_state(tmp_path):
     state = tmp_path / "gh-state"
     state.mkdir()
     (state / "runs.json").write_text("[]")
+    (state / "lists").write_text("0")
     (state / "issues.json").write_text("[]")
     (state / "labels.json").write_text("[]")
     return state
@@ -142,7 +158,12 @@ def write_settings(workspace: Path, sections: dict) -> None:
     (workspace / ".shampoo" / "settings.toml").write_text(text)
 
 
-def run_shampoo(workspace: Path, shampoo_binary: Path, fake_bin: Path, command: str, stdin: str = ""):
+@pytest.fixture
+def environment():
+    return {}
+
+
+def run_shampoo(workspace: Path, shampoo_binary: Path, fake_bin: Path, command: str, stdin: str = "", environment: dict | None = None):
     args = command.split()
     assert args[0] == "shampoo"
     return subprocess.run(
@@ -152,7 +173,7 @@ def run_shampoo(workspace: Path, shampoo_binary: Path, fake_bin: Path, command: 
         capture_output=True,
         text=True,
         timeout=300,
-        env={**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"},
+        env={**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}", **(environment or {})},
     )
 
 
@@ -219,8 +240,8 @@ def given_branch_merged(workspace, default_branch, name):
 
 
 @when(parsers.parse('I run "{command}"'))
-def when_running(workspace, shampoo_binary, fake_bin, command, run_result):
-    result = run_shampoo(workspace, shampoo_binary, fake_bin, command)
+def when_running(workspace, shampoo_binary, fake_bin, environment, command, run_result):
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, command, environment=environment)
     run_result.update(
         {
             "stdout": result.stdout,
@@ -370,6 +391,12 @@ def then_next_action_field(run_result, field, value):
     assert got == value, f"expected {field} {value!r}, got {got!r}"
 
 
+@then(parsers.parse('the next action has only "{first}" and "{second}"'))
+def then_next_action_fields(run_result, first, second):
+    got = next_action(run_result)
+    assert set(got) == {first, second}, f"got {got!r}"
+
+
 @given("no pull request is open")
 def given_no_pull_request(gh_state):
     (gh_state / "pr.json").unlink(missing_ok=True)
@@ -420,6 +447,17 @@ def then_stdout_lacks(run_result, text):
 @then("stdout is empty")
 def then_stdout_empty(run_result):
     assert run_result["stdout"] == "", f"expected no stdout, got {run_result['stdout']!r}"
+
+
+@then("stderr is empty")
+def then_stderr_empty(run_result):
+    assert run_result["stderr"] == "", f"expected no stderr, got {run_result['stderr']!r}"
+
+
+@then('stdout is what "shampoo next" prints')
+def then_stdout_as_next(workspace, shampoo_binary, fake_bin, run_result):
+    plain = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo next")
+    assert run_result["stdout"] == plain.stdout, f"expected {plain.stdout!r}, got {run_result['stdout']!r}"
 
 
 def hook_answer(run_result) -> dict:
