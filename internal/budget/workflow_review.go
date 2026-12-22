@@ -100,10 +100,8 @@ func ParseStats(data []byte) []Stat {
 		var line struct {
 			StatLine
 			Kind       string         `json:"kind"`
-			Attempts   map[string]int `json:"attempts"`
 			Violations map[string]int `json:"violations"`
 			Findings   map[string]int `json:"findings"`
-			Millis     map[string]int `json:"millis"`
 			Tokens     *usage.Tokens  `json:"tokens"`
 			Changed    int            `json:"changed"`
 		}
@@ -111,27 +109,14 @@ func ParseStats(data []byte) []Stat {
 			continue
 		}
 		verdict := map[bool]CostVerdict{true: Costly{Task: line.Task, Check: line.Check, Output: line.Output}, false: Affordable{}}[line.Costly]
-		measures := map[string]float64{"questions": float64(line.Questions), "repairs": float64(line.Repairs)}
 		var spent Spent = Unmeasured{}
 		if line.Tokens != nil {
 			spent = Measured{Tokens: *line.Tokens, Changed: line.Changed}
-			measures["input-tokens"] = float64(line.Tokens.Input)
-			measures["cache-creation-tokens"] = float64(line.Tokens.CacheCreation)
-			measures["cache-read-tokens"] = float64(line.Tokens.CacheRead)
-			measures["output-tokens"] = float64(line.Tokens.Output)
-			measures["changed"] = float64(line.Changed)
-		}
-		for measure, counts := range map[string]map[string]int{"attempts": line.Attempts, "violations": line.Violations, "findings": line.Findings, "millis": line.Millis} {
-			total := 0
-			for _, count := range counts {
-				total += count
-			}
-			measures[measure] = float64(total)
 		}
 		reviewed := map[bool]Stat{true: WorkflowReviewed{Raised: line.Raised}, false: WorkflowReviewedUnexplained{}}[len(line.Raised) > 0]
 		conclusion := map[bool]Conclusion{true: Failed{Line: line.StatLine}, false: Held{Line: line.StatLine}}[line.Failed]
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Kind: line.Kind, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Measures: measures, Record: string(raw)},
+			"":         MergedTask{Task: line.Task, Kind: line.Kind, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Measures: ParseMeasures(raw), Record: string(raw)},
 			"workflow": reviewed,
 			"judged":   ReviewJudged{Of: line.Of, Conclusion: conclusion},
 			"human":    HumanReviewed{Issue: line.Issue},

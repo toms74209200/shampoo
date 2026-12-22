@@ -9,7 +9,7 @@ import (
 )
 
 func TestEffect(t *testing.T) {
-	names := []string{"questions", "repairs", "attempts", "violations", "findings", "millis", "input-tokens", "cache-creation-tokens", "cache-read-tokens", "output-tokens", "changed"}
+	names := []string{"questions", "repairs", "attempts", "violations", "findings", "millis", "input-tokens", "cache-creation-tokens", "cache-read-tokens", "output-tokens", "changed", "lead-time", "pr-time", "ci-time", "review-time", "failed-ci", "workflow-failures", "disputes"}
 	tests := []struct {
 		name   string
 		before []float64

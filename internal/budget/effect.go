@@ -28,7 +28,7 @@ type Comparison struct {
 
 func Effect(before, after []MergedTask) []Comparison {
 	var effect []Comparison
-	for _, measure := range []string{"questions", "repairs", "attempts", "violations", "findings", "millis", "input-tokens", "cache-creation-tokens", "cache-read-tokens", "output-tokens", "changed"} {
+	for _, measure := range []string{"questions", "repairs", "attempts", "violations", "findings", "millis", "input-tokens", "cache-creation-tokens", "cache-read-tokens", "output-tokens", "changed", "lead-time", "pr-time", "ci-time", "review-time", "failed-ci", "workflow-failures", "disputes"} {
 		var logs [2][]float64
 		for side, tasks := range [][]MergedTask{before, after[:min(len(after), enough)]} {
 			for _, task := range tasks {
