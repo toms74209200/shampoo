@@ -92,6 +92,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "close this issue"
 
   @skip
+  @sha:de294761220e
   Scenario: The issue handing the workflow to a human says what was not recorded of a costly task
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with "too slow"
