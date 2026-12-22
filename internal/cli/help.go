@@ -3,6 +3,8 @@ package cli
 const HelpText = `Usage: shampoo <command> [args]
 
   shampoo next                Print what to do next from state as JSON
+  shampoo next --wait [--timeout <duration>]
+                              Ask again while the action is wait
   shampoo guard <transition>  Run edit/task guard by hand (no stdin)
   shampoo hook <transition>   Run guard for agent hooks (input on stdin)
   shampoo policies            Print policies (JSON via policies --json)

@@ -22,7 +22,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	switch c := command.(type) {
 	case cli.Next:
-		action, err := orchestrator.Next("")
+		action, err := orchestrator.Next("", c.Asking, stderr)
 		if err != nil {
 			code, message = 2, fmt.Sprintf("shampoo next: %v\n", err)
 			break

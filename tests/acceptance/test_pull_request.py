@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -74,7 +75,7 @@ def given_pull_request(workspace, default_branch, gh_state):
     }))
 
 
-def add_run(gh_state: Path, workflow: str, status: str, conclusion: str) -> None:
+def add_run(gh_state: Path, workflow: str, status: str, conclusion: str, running_for: int = 0) -> None:
     pull_request = read_json(gh_state / "pr.json")
     runs = read_json(gh_state / "runs.json")
     run_id = len(runs) + 1
@@ -87,6 +88,7 @@ def add_run(gh_state: Path, workflow: str, status: str, conclusion: str) -> None
         "conclusion": conclusion,
         "createdAt": created.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "url": f"https://github.example/runs/{run_id}-{secrets.token_hex(4)}",
+        "running_for": running_for,
     })
     (gh_state / "runs.json").write_text(json.dumps(runs))
 
@@ -109,6 +111,34 @@ def given_run_failed(gh_state, workflow):
 @given(parsers.parse('the workflow "{workflow}" did not execute on the latest commit'))
 def given_run_not_executed(gh_state, workflow):
     add_run(gh_state, workflow, "completed", "action_required")
+
+
+@given(parsers.parse('the workflow "{workflow}" is running for the first {lists:d} lists of runs, then has concluded "{conclusion}"'))
+def given_run_concluding(gh_state, workflow, lists, conclusion):
+    add_run(gh_state, workflow, "completed", conclusion, running_for=lists)
+
+
+@given(parsers.parse("listing the runs fails after {lists:d} lists"))
+def given_lists_failing(gh_state, lists):
+    (gh_state / "lists-until-failure").write_text(str(lists))
+
+
+@given(parsers.parse('"gh {command}" fails'))
+def given_gh_failing(gh_state, command):
+    (gh_state / "failing").write_text(command)
+
+
+@given(parsers.parse('the intervals of the wait are scaled by "{scale}"'))
+def given_wait_scale(environment, scale):
+    environment["SHAMPOO_WAIT_SCALE"] = scale
+
+
+@given(parsers.parse("the latest commit of the pull request was made {seconds:d} seconds ago"))
+def given_commit_age(gh_state, seconds):
+    pull_request = read_json(gh_state / "pr.json")
+    made = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    pull_request["commits"][-1]["committedDate"] = made.isoformat().replace("+00:00", "Z")
+    (gh_state / "pr.json").write_text(json.dumps(pull_request))
 
 
 @given("the run pushed a commit to the pull request")
@@ -142,3 +172,35 @@ def then_merged_with(gh_state, flag):
 def then_not_merged(gh_state):
     merges = gh_state / "merges.log"
     assert not merges.exists(), f"the pull request was merged: {merges.read_text()!r}"
+
+
+@then(parsers.parse('stderr has {count:d} lines, each naming "{name}"'))
+def then_stderr_lines_naming(run_result, count, name):
+    lines = run_result["stderr"].splitlines()
+    assert len(lines) == count and all(re.search(rf"\b{re.escape(name)}\b", line) for line in lines), f"got {run_result['stderr']!r}"
+
+
+GO_DURATION = re.compile(r"(?<![\w.])(?:\d+(?:\.\d+)?(?:h|ms|µs|ns|m|s))+(?!\w)")
+
+
+def seconds(duration: str) -> float:
+    units = {"h": 3600, "m": 60, "s": 1, "ms": 1e-3, "µs": 1e-6, "ns": 1e-9}
+    return sum(float(amount) * units[unit] for amount, unit in re.findall(r"(\d+(?:\.\d+)?)(h|ms|µs|ns|m|s)", duration))
+
+
+@then(parsers.parse("stderr has {count:d} lines saying when it checks again"))
+def then_stderr_rounds(run_result, count):
+    rounds = [line for line in run_result["stderr"].splitlines() if GO_DURATION.search(line)]
+    assert len(rounds) == count, f"got {run_result['stderr']!r}"
+
+
+@then("stderr names, one line a round, an interval within these bounds times the scale:")
+def then_intervals_within(run_result, environment, datatable):
+    scale = float(environment["SHAMPOO_WAIT_SCALE"])
+    lines = run_result["stderr"].splitlines()
+    bounds = datatable[1:]
+    assert len(lines) == len(bounds), f"got {run_result['stderr']!r}"
+    for line, (round_, least, most) in zip(lines, bounds):
+        (interval,) = GO_DURATION.findall(line)
+        low, high = seconds(least) * scale - 1e-6, seconds(most) * scale + 1e-6
+        assert low <= seconds(interval) <= high, f"round {round_}: {interval} is not within {least} and {most}"

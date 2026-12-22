@@ -49,3 +49,11 @@ Feature: Stop taking tasks while too many questions to a human are open
     And no pull request is open
     When I run "shampoo next"
     Then the next action is "continue"
+
+  @sha:7dc4c6942bfb
+  Scenario: A wait for checks does not wait for a human
+    Given 4 questions to a human are open
+    When I run "shampoo next --wait"
+    Then the exit code is 0
+    And the next action is "wait-for-human"
+    And stderr is empty

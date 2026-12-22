@@ -125,7 +125,11 @@ type Failing struct {
 	Failures []Failure
 }
 
-type Waiting struct{ Branch string }
+type Waiting struct {
+	Branch    string
+	Workflows []string
+	Until     time.Time
+}
 
 type Stalled struct {
 	Branch  string
@@ -339,7 +343,7 @@ func Parse(o Observation) Observed {
 		return Settled{State: Ready{Branch: o.Branch}}
 	}
 	var failures []Failure
-	waiting := false
+	var running []string
 	for _, workflow := range pr.Expected {
 		var latest *Run
 		for i, run := range pr.Runs {
@@ -349,7 +353,7 @@ func Parse(o Observation) Observed {
 		}
 		switch {
 		case latest == nil || latest.Status != "completed":
-			waiting = true
+			running = append(running, workflow)
 		case !slices.Contains([]string{"success", "neutral", "skipped"}, latest.Conclusion):
 			failures = append(failures, Failure{Workflow: workflow, URL: latest.URL})
 		}
@@ -357,10 +361,10 @@ func Parse(o Observation) Observed {
 	switch {
 	case len(failures) > 0:
 		return Settled{State: Failing{Branch: o.Branch, Failures: failures}}
-	case waiting && o.Now.Sub(pr.Latest) >= o.MaxWait:
+	case len(running) > 0 && o.Now.Sub(pr.Latest) >= o.MaxWait:
 		return Stalled{Branch: o.Branch, Since: pr.Latest, MaxWait: o.MaxWait}
-	case waiting:
-		return Settled{State: Waiting{Branch: o.Branch}}
+	case len(running) > 0:
+		return Settled{State: Waiting{Branch: o.Branch, Workflows: running, Until: pr.Latest.Add(o.MaxWait)}}
 	}
 	return Passed{Branch: o.Branch}
 }

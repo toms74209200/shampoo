@@ -1,7 +1,9 @@
 Feature: Say what to do next
   `shampoo next` looks at the current state and prints the next action as
   a JSON object, such as `{"action": "open-pr", "branch": "task-a"}`, for
-  the agents and for the scripts running them.
+  the agents and for the scripts running them. With `--wait` it asks again
+  while the action is `wait` (pull-request.feature), and only then: any
+  other action, one that needs a human included, is printed at once.
 
   Background:
     Given a git repository with a commit
@@ -69,3 +71,49 @@ Feature: Say what to do next
     When I run "shampoo next"
     Then the next action is "hand-to-human"
     And the next action has "branch" "task-a"
+
+  @sha:cfd7c813cf49
+  Scenario: A wait whose first action is not wait ends at once
+    Given a task source "todo.md"
+    And a branch "task-a"
+    And a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And a changed file "main.go"
+    And "shampoo guard task" has passed
+    And no pull request is open
+    When I run "shampoo next --wait"
+    Then the exit code is 0
+    And the next action is "open-pr"
+    And stdout is what "shampoo next" prints
+    And stderr is empty
+
+  @sha:edbad8794cc9
+  Scenario: A wait does not wait for a task handed to a human
+    Given a task source "todo.md"
+    And settings allowing 0 failed attempt in harness repair
+    And a branch "task-a"
+    And a check "lint" that exits 1
+    And a rule guarding task with check "lint" and a zero budget
+    And a changed file "main.go"
+    And "shampoo guard task" has run
+    When I run "shampoo next --wait"
+    Then the exit code is 0
+    And the next action is "hand-to-human"
+    And stderr is empty
+
+  @sha:b501b0a9b5ac
+  Scenario Outline: A malformed timeout is a usage error
+    Given a task source "todo.md"
+    When I run "shampoo next <arguments>"
+    Then the exit code is 2
+    And stdout is empty
+    And stderr contains "<reason>"
+
+    Examples:
+      | arguments             | reason            |
+      | --wait --timeout soon | soon              |
+      | --wait --timeout 10   | missing unit      |
+      | --wait --timeout 0s   | 0s                |
+      | --wait --timeout -1m  | -1m               |
+      | --wait --timeout      | needs an argument |
+      | --timeout 1m          | without --wait    |
