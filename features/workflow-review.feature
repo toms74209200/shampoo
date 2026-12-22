@@ -176,6 +176,21 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo guard task"
     Then the record of the task "fix-policies" has the kind "workflow"
 
+  @skip
+  Scenario: Only the first branch opened for a workflow review is recorded as one
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "shampoo next" has said to review the workflow
+    And a branch "fix-policies"
+    And "shampoo guard task" has run
+    And the branch "fix-policies" is committed and merged
+    And a branch "task-a"
+    And a changed file "main.go"
+    And "shampoo guard task" has run
+    And the branch "task-a" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "task-a" has no kind
+
   @sha:28c5a28604e2
   Scenario: A branch opened before a workflow review has no kind
     Given a check "lint" that exits 0
