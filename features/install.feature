@@ -21,7 +21,6 @@ Feature: Install shampoo
       | Linux  | aarch64 | shampoo-linux-aarch64 |
       | Darwin | arm64   | shampoo-macos-aarch64 |
 
-  @skip
   @sha:2383fb76ddbf
   Scenario: The default directories are used when none is set
     Given the latest release is "v1.2.3"
