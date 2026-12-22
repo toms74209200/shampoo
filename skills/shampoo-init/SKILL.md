@@ -58,7 +58,7 @@ shampoo records the tokens, changed lines and kind of each merged task but judge
 cost-check = "<id>"
 ```
 
-- shampoo replaces `<records>` in `command` with the path of a file with one JSON object per merged task, the task to judge last: `task`, `kind` (`"workflow"` for a workflow review, absent otherwise), `tokens` (`input`, `cache-creation`, `cache-read`, `output`), `changed` (lines), and more.
+- shampoo replaces `<records>` in `command` with the path of a file with one JSON object per merged task, the task to judge last: `task`, `kind` (`"workflow"` for a workflow review, absent otherwise), `tokens` (`input`, `cache-creation`, `cache-read`, `output`), `changed` (lines), `lead-time`, `pr-time`, `ci-time` and `review-time` (whole minutes, absent when not known), and more.
 - Exit `0` to let the task go and `1` to report it as costly; what the check prints reaches the agent that reviews the workflow.
 - Compare a task only with others of its kind, and let it go when there are too few to compare.
 
