@@ -324,11 +324,15 @@ func Ask(dir string, input io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	branch, err := repo.Branch()
+	data, err := io.ReadAll(input)
 	if err != nil {
 		return "", err
 	}
-	asked, err := io.ReadAll(input)
+	asked, err := question.Parse(data)
+	if err != nil {
+		return "", err
+	}
+	branch, err := repo.Branch()
 	if err != nil {
 		return "", err
 	}
@@ -348,10 +352,7 @@ func Ask(dir string, input io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	issue, err := question.Parse(asked, question.Work{Branch: branch, Commit: commit, Changed: changed})
-	if err != nil {
-		return "", err
-	}
+	issue := question.Ask(asked, question.Work{Branch: branch, Commit: commit, Changed: changed})
 	cmd := exec.Command("gh", "issue", "create", "--title", issue.Title, "--body", issue.Body)
 	cmd.Dir = repo.Root
 	var stderr bytes.Buffer

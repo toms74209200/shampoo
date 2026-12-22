@@ -9,7 +9,10 @@ import (
 	"github.com/toms74209200/shampoo/internal/budget"
 )
 
-const maxOutput = 2000
+const (
+	maxOutput = 2000
+	maxBody   = 60000
+)
 
 func Escalate(due budget.Escalate, records []Record, source string) Issue {
 	body := fmt.Sprintf(`shampoo has agents review the workflow when too many merged tasks ask a human, repair the harness or cost too much. A review fails when the tasks merged after it exceed the limits again. Reviews keep failing, so a human must decide what to change. Until this issue is closed, shampoo hands no new task.
