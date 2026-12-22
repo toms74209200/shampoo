@@ -153,11 +153,6 @@ type Merged struct {
 	Times  budget.TaskMerged
 }
 
-func (p Passed) Merge(at time.Time) Merged {
-	merged := budget.At{Time: at}
-	return Merged{Branch: p.Branch, Times: budget.TaskMerged{Lead: budget.Elapsed(p.Created, merged), PR: budget.Elapsed(p.Opened, merged), CI: p.CI}}
-}
-
 func (Idle) state()              {}
 func (Blocked) state()           {}
 func (ReviewingWorkflow) state() {}

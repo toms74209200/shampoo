@@ -260,7 +260,8 @@ func settle(dir string) (next.State, error) {
 			if _, err := gh("pr", "merge", strconv.Itoa(pr.Number), "--"+options.Merge); err != nil {
 				return nil, fmt.Errorf("next: %w", err)
 			}
-			return s.Merge(time.Now()), nil
+			merged := budget.At{Time: time.Now()}
+			return next.Merged{Branch: s.Branch, Times: budget.TaskMerged{Lead: budget.Elapsed(s.Created, merged), PR: budget.Elapsed(s.Opened, merged), CI: s.CI}}, nil
 		case next.DueReview:
 			encoded, err := json.Marshal(budget.StatLine{Review: "workflow"})
 			if err != nil {

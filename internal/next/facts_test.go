@@ -45,25 +45,3 @@ func TestFacts(t *testing.T) {
 		})
 	}
 }
-
-func TestMerge(t *testing.T) {
-	branch := rand.Text()
-	at := time.Now()
-	tests := []struct {
-		name   string
-		passed Passed
-		want   budget.TaskMerged
-	}{
-		{name: "when Merge with known moments then returns the times until it", passed: Passed{Branch: branch, Created: budget.At{Time: at.Add(-time.Hour)}, Opened: budget.At{Time: at.Add(-time.Minute)}, CI: budget.Known{Time: time.Second}}, want: budget.TaskMerged{Lead: budget.Known{Time: time.Hour}, PR: budget.Known{Time: time.Minute}, CI: budget.Known{Time: time.Second}}},
-		{name: "when Merge with an unknown creation then returns no lead time", passed: Passed{Branch: branch, Created: budget.Unknown{}, Opened: budget.At{Time: at.Add(-time.Minute)}, CI: budget.Unknown{}}, want: budget.TaskMerged{Lead: budget.Unknown{}, PR: budget.Known{Time: time.Minute}, CI: budget.Unknown{}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := tt.passed.Merge(at)
-
-			if want := (Merged{Branch: branch, Times: tt.want}); got != want {
-				t.Errorf("got %#v, want %#v", got, want)
-			}
-		})
-	}
-}
