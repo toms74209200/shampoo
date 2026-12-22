@@ -178,6 +178,11 @@ def given_asking_task(workspace, gh_state, task, count):
     add_recorded_task(workspace, task, questions=count)
 
 
+@given(parsers.parse('a merged task "{task}" without its tokens'))
+def given_unmeasured_task(workspace, task):
+    add_recorded_task(workspace, task)
+
+
 @given(parsers.parse('a merged task "{task}" with {repairs:d} repairs, {violations:d} violations of "{rule}" and {findings:d} findings of "{policy}"'))
 def given_repairing_task(workspace, task, repairs, violations, rule, findings, policy):
     add_recorded_task(workspace, task, repairs=repairs, violations={rule: violations}, findings={policy: findings})

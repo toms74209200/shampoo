@@ -91,6 +91,18 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "5 times the usual tokens"
     And the issue handing the workflow to a human says "close this issue"
 
+  @skip
+  Scenario: The issue handing the workflow to a human says what was not recorded of a costly task
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" without its tokens
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human says "task-x"
+    And the issue handing the workflow to a human says "not recorded"
+    And the issue handing the workflow to a human says "todo.md"
+
   @sha:6e2c01b6a31f
   Scenario: A long output of the cost check still hands the workflow to a human
     Given settings allowing 0 failed workflow reviews
