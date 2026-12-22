@@ -153,6 +153,16 @@ func (r Repository) Unmerged() ([]string, error) {
 	return strings.Fields(string(out)), nil
 }
 
+func (r Repository) Branches() ([]string, error) {
+	cmd := exec.Command("git", "branch", "--format=%(refname:short)")
+	cmd.Dir = r.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git branch: %w", err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
 func (r Repository) DefaultBranch() (string, error) {
 	for _, ref := range []string{"refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master"} {
 		cmd := exec.Command("git", "rev-parse", "--quiet", "--verify", "--symbolic-full-name", ref)

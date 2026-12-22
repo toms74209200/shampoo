@@ -73,6 +73,17 @@ def given_rule_judge_budget(workspace, transition, check_id, code):
     )
 
 
+@given(parsers.parse('a rule guarding {transition:w} with check "{check_id}" judging exit {code:d} as a charge to its budget'))
+def given_rule_budget(workspace, transition, check_id, code):
+    write_rule(
+        workspace,
+        new_id(),
+        transition,
+        check_id,
+        judge=f'{{ exit = {{ {code} = "budget", other = "workflow-failure" }} }}',
+    )
+
+
 @given(
     parsers.parse(
         'a rule "{rule_id}" guarding {transition:w} with check "{check_id}" and a stop at {violations:d} violations in the latest {count:d} runs'

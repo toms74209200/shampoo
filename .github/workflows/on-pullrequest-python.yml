@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - 'tests/acceptance/**'
+      - 'install.sh'
       - '.github/workflows/**'
 
 permissions:

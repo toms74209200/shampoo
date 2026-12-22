@@ -230,6 +230,32 @@ def then_costly(run_result, task, check_id, text):
     assert got == [{"task": task, "check": check_id, "output": text + "\n"}], f"got costly {got!r}"
 
 
+@given("the default branch is checked out")
+def given_default_branch(workspace, default_branch):
+    given_branch_checked_out(workspace, default_branch)
+
+
+@given(parsers.parse('the branch "{name}" is checked out'))
+def given_branch_checked_out(workspace, name):
+    subprocess.run(["git", "-C", str(workspace), "checkout", "-q", name], check=True)
+
+
+@given("the agent has asked a human")
+def given_asked(workspace, shampoo_binary, fake_bin):
+    question = {
+        "title": "How should pull requests be merged?",
+        "background": "The task adds merging, and the docs name no method.",
+        "decision": "Merge by squash",
+        "alternatives": "A merge commit",
+        "tradeoffs": "A linear history",
+        "references": ["internal/merge.go:12"],
+    }
+    result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo ask", stdin=json.dumps(question))
+    assert result.returncode == 0, (
+        f"precondition failed: shampoo ask exited {result.returncode}: stdout={result.stdout!r}, stderr={result.stderr!r}"
+    )
+
+
 @given(parsers.parse("the agent has stopped after using {tokens:d} tokens"))
 def given_stopped(workspace, shampoo_binary, fake_bin, tmp_path, tokens):
     transcript = tmp_path / "transcript.jsonl"

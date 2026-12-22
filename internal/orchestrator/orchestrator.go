@@ -77,7 +77,7 @@ func Next(dir string) (next.Action, error) {
 		return next.Action{}, err
 	}
 	merged := budget.ParseStats(stats)
-	state.Due, state.Uncosted = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
+	state.Due, state.Costs = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
 	state.Policies, err = Policies(repo.Root)
 	if err != nil {
 		return next.Action{}, err
@@ -192,12 +192,11 @@ func Next(dir string) (next.Action, error) {
 			}
 			return act(next.Start(state, opened))
 		case next.Judging:
-			name := options.WorkflowReview.CostCheck
-			source, err := os.ReadFile(filepath.Join(repo.Root, ".shampoo", "checks", name+".toml"))
+			source, err := os.ReadFile(filepath.Join(repo.Root, ".shampoo", "checks", s.Check+".toml"))
 			if err != nil {
-				return nil, fmt.Errorf("next: [state-machine.workflow-review] cost-check %q: %w", name, err)
+				return nil, fmt.Errorf("next: [state-machine.workflow-review] cost-check %q: %w", s.Check, err)
 			}
-			check, err := rule.ParseCheck(name, source)
+			check, err := rule.ParseCheck(s.Check, source)
 			if err != nil {
 				return nil, fmt.Errorf("next: %w", err)
 			}
@@ -213,9 +212,9 @@ func Next(dir string) (next.Action, error) {
 				}
 				code, output, err := shell.Run(repo.Root, strings.ReplaceAll(check.Command, "<records>", records))
 				if err != nil {
-					return nil, fmt.Errorf("next: check %s: %w", name, err)
+					return nil, fmt.Errorf("next: check %s: %w", s.Check, err)
 				}
-				line, err := budget.ParseCost(costing.Task, name, code, output)
+				line, err := budget.ParseCost(costing.Task, s.Check, code, output)
 				if err != nil {
 					return nil, fmt.Errorf("next: %w", err)
 				}
@@ -231,7 +230,7 @@ func Next(dir string) (next.Action, error) {
 			if err != nil {
 				return nil, err
 			}
-			state.Due, state.Uncosted = budget.Reviewing(budget.ParseStats(judged), options.WorkflowReview), nil
+			state.Due, state.Costs = budget.Reviewing(budget.ParseStats(judged), options.WorkflowReview), budget.Judged{}
 			return act(next.Start(state, s.Opened))
 		case next.Settled:
 			return s.State, nil
@@ -248,7 +247,15 @@ func Next(dir string) (next.Action, error) {
 			if err := files.Update(statsPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
 				return nil, err
 			}
-			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return []byte("workflow"), nil }); err != nil {
+			branches, err := repo.Branches()
+			if err != nil {
+				return nil, err
+			}
+			announced, err := json.Marshal(budget.Announced{Kind: "workflow", Known: branches})
+			if err != nil {
+				return nil, err
+			}
+			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return announced, nil }); err != nil {
 				return nil, err
 			}
 			return next.ReviewingWorkflow(s), nil

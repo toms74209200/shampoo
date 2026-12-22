@@ -19,6 +19,7 @@ type Line struct {
 	Outcome    rule.Outcome  `json:"outcome"`
 	Millis     int64         `json:"millis"`
 	Exceptions *int          `json:"exceptions,omitempty"`
+	Skipped    bool          `json:"skipped,omitempty"`
 	Tokens     *usage.Tokens `json:"tokens,omitempty"`
 	Changed    int           `json:"changed,omitempty"`
 	Kind       string        `json:"kind,omitempty"`
@@ -96,7 +97,7 @@ func Overruns(lines []Line, check string, limit int64, runs int) int {
 		if len(seen) == runs && !seen[line.Run] {
 			break
 		}
-		if line.Check != check || seen[line.Run] {
+		if line.Check != check || line.Skipped || seen[line.Run] {
 			continue
 		}
 		seen[line.Run] = true
@@ -123,7 +124,7 @@ type Compaction struct {
 }
 
 func Compact(lines []Line, open []string, window int) Compaction {
-	latest := map[string]int{}
+	latest, runs := map[string]int{}, map[string]int{}
 	keep := make([]bool, len(lines))
 	for i, line := range slices.Backward(lines) {
 		if line.Tokens != nil || line.Kind != "" {
@@ -136,6 +137,10 @@ func Compact(lines []Line, open []string, window int) Compaction {
 		}
 		keep[i] = latest[key] < window || slices.Contains(open, line.Task)
 		latest[key]++
+		if !line.Skipped {
+			keep[i] = keep[i] || runs[key] < window
+			runs[key]++
+		}
 	}
 	var kept []Line
 	var summaries []Summary

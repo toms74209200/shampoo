@@ -46,6 +46,7 @@ func TestReviewing(t *testing.T) {
 	}{
 		{name: "when Reviewing with a task judged costly then returns a review naming it once", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}}, limits: settings.WorkflowReview{Tasks: 2, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Review{Costly: []Costly{{Task: first, Check: third}}}},
 		{name: "when Reviewing with a task judged affordable then returns steady", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 2, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Steady{}},
+		{name: "when Reviewing with a task judged costly that left the window then returns steady", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}, MergedTask{Task: second}}, limits: settings.WorkflowReview{Tasks: 1, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Steady{}},
 		{name: "when Reviewing with a task judged costly before the latest review then returns steady", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}, WorkflowReviewed{}, MergedTask{Task: second}}, limits: settings.WorkflowReview{Tasks: 2, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Steady{}},
 		{name: "when Reviewing with a task named as one judged costly before the latest review then returns steady", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}, WorkflowReviewed{}, MergedTask{Task: first}, CostJudged{Task: first, Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 2, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Steady{}},
 		{name: "when Reviewing with a task named as one judged costly before a human reviewed then returns steady", stats: []Stat{MergedTask{Task: first}, CostJudged{Task: first, Verdict: Costly{Task: first, Check: third}}, HumanReviewed{}, MergedTask{Task: first}, CostJudged{Task: first, Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 2, MaxQuestions: 1, MaxRepairs: 1, MaxFailedAttempts: 1}, want: Steady{}},
@@ -76,22 +77,22 @@ func TestUncosted(t *testing.T) {
 		name   string
 		stats  []Stat
 		limits settings.WorkflowReview
-		want   []Costing
+		want   Costs
 	}{
-		{name: "when Uncosted with no cost check then returns none", stats: []Stat{MergedTask{Task: "a", Record: "1"}}, limits: settings.WorkflowReview{Tasks: 2}, want: nil},
-		{name: "when Uncosted with tasks not judged then returns each with the records up to it", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostCheck: "c"}, want: []Costing{{Task: "a", Records: []byte("1\n")}, {Task: "b", Records: []byte("1\n2\n")}}},
-		{name: "when Uncosted with a task judged then returns the others", stats: []Stat{MergedTask{Task: "a", Record: "1"}, CostJudged{Task: "a", Verdict: Affordable{}}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostCheck: "c"}, want: []Costing{{Task: "b", Records: []byte("1\n2\n")}}},
-		{name: "when Uncosted with two tasks of one name and one judged then returns the later", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "a", Record: "2"}, CostJudged{Task: "a", Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 2, CostCheck: "c"}, want: []Costing{{Task: "a", Records: []byte("1\n2\n")}}},
-		{name: "when Uncosted with a task judged after one of its name left the window then returns the others", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "a", Record: "2"}, CostJudged{Task: "a", Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 1, CostCheck: "c"}, want: []Costing{}},
-		{name: "when Uncosted with a task before the latest review then returns those after it with every record", stats: []Stat{MergedTask{Task: "a", Record: "1"}, WorkflowReviewed{}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostCheck: "c"}, want: []Costing{{Task: "b", Records: []byte("1\n2\n")}}},
-		{name: "when Uncosted with more tasks than the window then returns the latest", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 1, CostCheck: "c"}, want: []Costing{{Task: "b", Records: []byte("1\n2\n")}}},
+		{name: "when Uncosted with no cost check then returns nothing to judge", stats: []Stat{MergedTask{Task: "a", Record: "1"}}, limits: settings.WorkflowReview{Tasks: 2, CostJudge: settings.NoCostCheck{}}, want: Judged{}},
+		{name: "when Uncosted with tasks not judged then returns each with the records up to it", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostJudge: settings.CostCheck{ID: "c"}}, want: Unjudged{Check: "c", Costings: []Costing{{Task: "a", Records: []byte("1\n")}, {Task: "b", Records: []byte("1\n2\n")}}}},
+		{name: "when Uncosted with a task judged then returns the others", stats: []Stat{MergedTask{Task: "a", Record: "1"}, CostJudged{Task: "a", Verdict: Affordable{}}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostJudge: settings.CostCheck{ID: "c"}}, want: Unjudged{Check: "c", Costings: []Costing{{Task: "b", Records: []byte("1\n2\n")}}}},
+		{name: "when Uncosted with two tasks of one name and one judged then returns the later", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "a", Record: "2"}, CostJudged{Task: "a", Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 2, CostJudge: settings.CostCheck{ID: "c"}}, want: Unjudged{Check: "c", Costings: []Costing{{Task: "a", Records: []byte("1\n2\n")}}}},
+		{name: "when Uncosted with a task judged after one of its name left the window then returns nothing to judge", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "a", Record: "2"}, CostJudged{Task: "a", Verdict: Affordable{}}}, limits: settings.WorkflowReview{Tasks: 1, CostJudge: settings.CostCheck{ID: "c"}}, want: Judged{}},
+		{name: "when Uncosted with a task before the latest review then returns those after it with every record", stats: []Stat{MergedTask{Task: "a", Record: "1"}, WorkflowReviewed{}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 2, CostJudge: settings.CostCheck{ID: "c"}}, want: Unjudged{Check: "c", Costings: []Costing{{Task: "b", Records: []byte("1\n2\n")}}}},
+		{name: "when Uncosted with more tasks than the window then returns the latest", stats: []Stat{MergedTask{Task: "a", Record: "1"}, MergedTask{Task: "b", Record: "2"}}, limits: settings.WorkflowReview{Tasks: 1, CostJudge: settings.CostCheck{ID: "c"}}, want: Unjudged{Check: "c", Costings: []Costing{{Task: "b", Records: []byte("1\n2\n")}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := Uncosted(tt.stats, tt.limits)
 
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("got %q, want %q", got, tt.want)
+				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})
 	}
@@ -115,32 +116,6 @@ func TestParseCost(t *testing.T) {
 
 			if got != tt.want || (err != nil) != tt.wantErr {
 				t.Errorf("got %#v, %v, want %#v, error %v", got, err, tt.want, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestOpen(t *testing.T) {
-	branch, defaultBranch, kind := rand.Text(), rand.Text(), rand.Text()
-	tests := []struct {
-		name    string
-		pending []byte
-		lines   []Line
-		branch  string
-		want    Opening
-	}{
-		{name: "when Open with a new branch and a pending kind then returns the line of its kind with none pending", pending: []byte(kind), branch: branch, want: Opening{Lines: []Line{{Task: branch, Transition: "open", Kind: kind}}}},
-		{name: "when Open with nothing pending then returns no line", branch: branch, want: Opening{}},
-		{name: "when Open with the default branch then returns the kind still pending", pending: []byte(kind), branch: defaultBranch, want: Opening{Pending: []byte(kind)}},
-		{name: "when Open with no branch checked out then returns the kind still pending", pending: []byte(kind), branch: "HEAD", want: Opening{Pending: []byte(kind)}},
-		{name: "when Open with a branch already in the ledger then returns the kind still pending", pending: []byte(kind), lines: []Line{{Task: branch}}, branch: branch, want: Opening{Pending: []byte(kind)}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := Open(tt.pending, tt.lines, tt.branch, defaultBranch)
-
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})
 	}
