@@ -38,24 +38,20 @@ Look for what the tasks below have in common, and change it:
 
 Then close this issue: the work goes on, and the tasks are counted afresh.
 `, source)
-	if len(due.Asked) > 0 {
-		body += "\n## Tasks that asked a human\n\n"
-	}
+	var asked, repaired, costly []string
 	for _, task := range due.Asked {
-		body += fmt.Sprintf("- `%s`, questions: %d\n", task.Task, task.Questions)
+		entry := fmt.Sprintf("- `%s`, questions: %d\n", task.Task, task.Questions)
 		for _, record := range records {
 			if record.Kind == Asked && record.Task == task.Task {
-				body += "  - " + record.Issue + "\n"
+				entry += "  - " + record.Issue + "\n"
 			}
 		}
-	}
-	if len(due.Repaired) > 0 {
-		body += "\n## Tasks that repaired the harness\n\n"
+		asked = append(asked, entry)
 	}
 	for _, task := range due.Repaired {
-		body += fmt.Sprintf("- `%s`, repairs: %d\n", task.Task, task.Repairs)
+		entry := fmt.Sprintf("- `%s`, repairs: %d\n", task.Task, task.Repairs)
 		if len(task.Violations)+len(task.Findings) == 0 {
-			body += "  - no violation or finding recorded, so a check was slow or misbehaved\n"
+			entry += "  - no violation or finding recorded, so a check was slow or misbehaved\n"
 		}
 		for _, evidence := range []struct {
 			what   string
@@ -66,24 +62,22 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 				counted = append(counted, fmt.Sprintf("`%s` %d", id, evidence.counts[id]))
 			}
 			if len(counted) > 0 {
-				body += "  - " + evidence.what + ": " + strings.Join(counted, ", ") + "\n"
+				entry += "  - " + evidence.what + ": " + strings.Join(counted, ", ") + "\n"
 			}
 		}
+		repaired = append(repaired, entry)
 	}
-	if len(due.Costly) > 0 {
-		body += "\n## Tasks the cost check found costly\n"
-	}
-	for _, costly := range due.Costly {
-		body += fmt.Sprintf("\n### `%s`\n\n", costly.Task.Task)
-		switch spent := costly.Task.Spent.(type) {
+	for _, found := range due.Costly {
+		entry := fmt.Sprintf("### `%s`\n\n", found.Task.Task)
+		switch spent := found.Task.Spent.(type) {
 		case budget.Measured:
-			body += fmt.Sprintf("- Changed lines: %d\n- Tokens: %d input, %d cache creation, %d cache read, %d output\n", spent.Changed, spent.Tokens.Input, spent.Tokens.CacheCreation, spent.Tokens.CacheRead, spent.Tokens.Output)
+			entry += fmt.Sprintf("- Changed lines: %d\n- Tokens: %d input, %d cache creation, %d cache read, %d output\n", spent.Changed, spent.Tokens.Input, spent.Tokens.CacheCreation, spent.Tokens.CacheRead, spent.Tokens.Output)
 		case budget.Unmeasured:
-			body += "- Changed lines and tokens: not recorded\n"
+			entry += "- Changed lines and tokens: not recorded\n"
 		}
-		output := strings.TrimSpace(strings.ReplaceAll(costly.Output, "\x00", ""))
+		output := strings.TrimSpace(strings.ReplaceAll(found.Output, "\x00", ""))
 		if output == "" {
-			body += fmt.Sprintf("- Check: `%s`, which printed nothing\n", costly.Check)
+			costly = append(costly, entry+fmt.Sprintf("- Check: `%s`, which printed nothing\n\n", found.Check))
 			continue
 		}
 		cut := map[bool]string{true: fmt.Sprintf(" (the first %d of %d bytes)", maxOutput, len(output))}[len(output) > maxOutput]
@@ -92,10 +86,31 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 		for strings.Contains(output, fence) {
 			fence += "`"
 		}
-		body += fmt.Sprintf("- Check: `%s`, which printed%s:\n\n%s\n%s\n%s\n", costly.Check, cut, fence, output, fence)
+		costly = append(costly, entry+fmt.Sprintf("- Check: `%s`, which printed%s:\n\n%s\n%s\n%s\n\n", found.Check, cut, fence, output, fence))
 	}
-	if len(body) > maxBody {
-		body = strings.ToValidUTF8(body[:maxBody], "") + "\n\nThe rest is cut: it is longer than an issue holds.\n"
+	for _, section := range []struct {
+		heading string
+		entries []string
+	}{
+		{heading: "Tasks that asked a human", entries: asked},
+		{heading: "Tasks that repaired the harness", entries: repaired},
+		{heading: "Tasks the cost check found costly", entries: costly},
+	} {
+		if len(section.entries) == 0 {
+			continue
+		}
+		body += "\n## " + section.heading + "\n\n"
+		left := 0
+		for _, entry := range section.entries {
+			if len(body)+len(entry) > maxBody {
+				left++
+				continue
+			}
+			body += entry
+		}
+		if left > 0 {
+			body += fmt.Sprintf("\nTasks left out here, since the issue would be too long: %d\n", left)
+		}
 	}
 	return Issue{Title: fmt.Sprintf("Decide how to fix the workflow (failed reviews in a row: %d)", due.Failed), Body: body}
 }
