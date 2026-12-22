@@ -274,6 +274,9 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
 			failed = nil
 		case Pending:
 		}
+		if raisings[i+1].At-past.At > window {
+			failed = nil
+		}
 	}
 	var due Due = review
 	switch {

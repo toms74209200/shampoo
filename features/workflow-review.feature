@@ -206,7 +206,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And 0 workflow reviews are recorded as judged
 
-  @skip
   @sha:66273501f576
   Scenario: A review that improved what it was raised for does not count when the next is raised
     Given settings allowing 0 failed workflow reviews
@@ -218,7 +217,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And 1 workflow review is recorded as judged, not failed
 
-  @skip
   @sha:485b0482f022
   Scenario: A failed review followed by another at the end of the window counts
     Given settings allowing 0 failed workflow reviews
@@ -231,7 +229,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "wait-for-human"
     And 1 workflow review is recorded as judged, failed
 
-  @skip
   @sha:ec18ee9465de
   Scenario: A failed review followed by none within the window no longer counts
     Given settings allowing 0 failed workflow reviews
