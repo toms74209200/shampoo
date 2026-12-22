@@ -109,22 +109,6 @@ func Judge(s Session, w World) (rule.Outcome, string, error) {
 	report := ""
 	failures := budget.Limits{Budget: s.Options.FailureBudget, Stop: s.Options.FailureStop}
 	time := budget.Limits{Budget: s.Options.TimeBudget, Stop: s.Options.TimeStop}
-	exceeded := false
-	enter := func(checked rule.Checked, line budget.Line, detail string) error {
-		line.Run, line.Task, line.Transition, line.Rule = s.Run, s.Task, string(s.Transition), checked.ID
-		if err := w.Append(line); err != nil {
-			return err
-		}
-		lines = append(lines, line)
-		if line.Outcome != rule.Pass {
-			report += fmt.Sprintf("%s: %s\n%s, %s", checked.ID, checked.Statement, line.Outcome, detail)
-		}
-		outcomes = append(outcomes, line.Outcome)
-		charge := budget.ChargeRule(lines, checked, s.Transition, line.Outcome, line.Exceptions, failures)
-		report += charge.Report
-		exceeded = exceeded || charge.Exceeded
-		return nil
-	}
 	failed := map[string][]Failure{}
 	for _, check := range s.Order {
 		var judged []rule.Checked
@@ -133,6 +117,7 @@ func Judge(s Session, w World) (rule.Outcome, string, error) {
 				judged = append(judged, checked)
 			}
 		}
+		exceeded := false
 		next, skips := parseStep(check, failed)
 		report += skips
 		switch step := next.(type) {
@@ -142,9 +127,15 @@ func Judge(s Session, w World) (rule.Outcome, string, error) {
 			failed[check.ID] = step.Causes
 			detail := fmt.Sprintf("check %s: %s exited %d\n", step.Cause.Check, step.Cause.Command, step.Cause.Code)
 			for _, checked := range judged {
-				if err := enter(checked, budget.Line{Check: check.ID, Outcome: step.Outcome, Skipped: true}, detail); err != nil {
+				line := budget.Line{Run: s.Run, Task: s.Task, Transition: string(s.Transition), Rule: checked.ID, Check: check.ID, Outcome: step.Outcome, Skipped: true}
+				if err := w.Append(line); err != nil {
 					return rule.WorkflowFailure, report, err
 				}
+				lines = append(lines, line)
+				outcomes = append(outcomes, step.Outcome)
+				charge := budget.ChargeRule(lines, checked, s.Transition, step.Outcome, nil, failures)
+				report += fmt.Sprintf("%s: %s\n%s, %s%s", checked.ID, checked.Statement, step.Outcome, detail, charge.Report)
+				exceeded = exceeded || charge.Exceeded
 			}
 		case Runs:
 			for _, checked := range judged {
@@ -187,10 +178,19 @@ func Judge(s Session, w World) (rule.Outcome, string, error) {
 						exceptions = nil
 					}
 				}
-				given = append(given, outcome)
-				if err := enter(checked, budget.Line{Check: check.ID, Outcome: outcome, Millis: result.Millis, Exceptions: exceptions}, detail); err != nil {
+				line := budget.Line{Run: s.Run, Task: s.Task, Transition: string(s.Transition), Rule: checked.ID, Check: check.ID, Outcome: outcome, Millis: result.Millis, Exceptions: exceptions}
+				if err := w.Append(line); err != nil {
 					return rule.WorkflowFailure, report, err
 				}
+				lines = append(lines, line)
+				if outcome != rule.Pass {
+					report += fmt.Sprintf("%s: %s\n%s, %s", checked.ID, checked.Statement, outcome, detail)
+				}
+				given = append(given, outcome)
+				outcomes = append(outcomes, outcome)
+				charge := budget.ChargeRule(lines, checked, s.Transition, outcome, exceptions, failures)
+				report += charge.Report
+				exceeded = exceeded || charge.Exceeded
 			}
 			charge := budget.ChargeTime(lines, check, s.Options.MaxSeconds[string(check.Size)], time)
 			report += charge.Report
