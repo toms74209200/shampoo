@@ -170,6 +170,25 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the effect on "questions" is "unchanged" from 1 to 1
     And 1 workflow review is recorded as judged, failed
 
+  @skip
+  Scenario: The effect of a review compares where the time of the tasks went
+    Given 11 merged tasks that asked a human and took 60 minutes to merge
+    And "shampoo next" has run
+    And 10 merged tasks that asked nobody and took 20 minutes to merge
+    When I run "shampoo next"
+    Then the effect on "lead-time" is "improved" from 60 to 20
+    And the effect on "failed-ci" is "unchanged" from 0 to 0
+
+  @skip
+  Scenario: What the statistics do not tell of the tasks is not compared
+    Given 11 merged tasks that asked a human and took 60 minutes to merge
+    And "shampoo next" has run
+    And 10 merged tasks that did not
+    When I run "shampoo next"
+    Then the effect on "questions" is "improved" from 1 to 0
+    And there is no effect on "lead-time"
+    And there is no effect on "failed-ci"
+
   @sha:c6fa4ef54ade
   Scenario: Fewer than 10 tasks after a review tell no effect
     Given "shampoo next" has said to review the workflow

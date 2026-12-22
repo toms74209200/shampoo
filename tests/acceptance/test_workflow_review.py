@@ -89,6 +89,13 @@ def given_reviewed(workspace, shampoo_binary, fake_bin):
     next_reviews(workspace, shampoo_binary, fake_bin)
 
 
+@given(parsers.re(r"(?P<count>\d+) merged tasks that asked (?P<asked>a human|nobody) and took (?P<minutes>\d+) minutes to merge"))
+def given_timed_tasks(workspace, count, asked, minutes):
+    stats_path(workspace).parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(int(count)):
+        add_recorded_task(workspace, new_id(), questions=int(asked == "a human"), **{"lead-time": int(minutes)})
+
+
 @given(parsers.parse('"shampoo next" has said to review the workflow for the costly task "{task}"'))
 def given_reviewed_costly(workspace, shampoo_binary, fake_bin, task):
     add_costed_task(workspace, task, changed=1, tokens=1000)
@@ -341,3 +348,9 @@ def then_no_effect(run_result):
 def then_judged(workspace, count, outcome):
     got = [line.get("failed", False) for line in recorded_reviews(workspace, "judged")]
     assert got == [outcome == ", failed"] * int(count), f"got failed {got!r}"
+
+
+@then(parsers.parse('there is no effect on "{measure}"'))
+def then_no_effect_on(run_result, measure):
+    measures = [entry["measure"] for entry in next_action(run_result)["effect"]]
+    assert measure not in measures, f"got effect on {measures!r}"
