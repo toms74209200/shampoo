@@ -9,8 +9,8 @@ Feature: Review the workflow when tasks ask a human or repair too often
   A review is recorded with what it was raised for: the tasks that asked,
   that repaired or that were costly, whichever exceeded their limit. Its
   effect compares each measure of the merged tasks before it with the first
-  10 merged after it, those that no other review lies between. A review has failed when it did not improve what it
-  was raised for. Where there is no effect to tell, since fewer than 10
+  10 merged after it, counting only tasks with no other review in between.
+  A review has failed when it did not improve what it was raised for. Where there is no effect to tell, since fewer than 10
   tasks were merged before or after it, or since shampoo has no measure of
   what a cost check weighs, it has failed when a review is raised for the
   same again within the window. A review raised for something else does not
