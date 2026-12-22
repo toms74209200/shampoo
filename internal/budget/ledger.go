@@ -122,7 +122,7 @@ type Compaction struct {
 }
 
 func Compact(lines []Line, open []string, window int) Compaction {
-	latest := map[string]int{}
+	latest, runs := map[string]int{}, map[string]int{}
 	keep := make([]bool, len(lines))
 	for i, line := range slices.Backward(lines) {
 		if line.Tokens != nil {
@@ -135,6 +135,10 @@ func Compact(lines []Line, open []string, window int) Compaction {
 		}
 		keep[i] = latest[key] < window || slices.Contains(open, line.Task)
 		latest[key]++
+		if !line.Skipped {
+			keep[i] = keep[i] || runs[key] < window
+			runs[key]++
+		}
 	}
 	var kept []Line
 	var summaries []Summary
