@@ -164,6 +164,31 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo guard task"
     Then the record of the task "fix-policies" has the kind "workflow"
 
+  @skip
+  Scenario: The branch of a workflow review that asked before its first guard is recorded as one
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "shampoo next" has said to review the workflow
+    And a branch "fix-policies"
+    And the agent has asked a human
+    And "shampoo guard task" has run
+    And the branch "fix-policies" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "fix-policies" has the kind "workflow"
+
+  @skip
+  Scenario: A branch opened before a workflow review has no kind
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And a branch "task-a"
+    And the default branch is checked out
+    And "shampoo next" has said to review the workflow
+    And the branch "task-a" is checked out
+    And "shampoo guard task" has run
+    And the branch "task-a" is committed and merged
+    When I run "shampoo guard task"
+    Then the record of the task "task-a" has no kind
+
   @sha:a006d5696add
   Scenario: A task taken after a workflow review was passed over has no kind
     Given a check "lint" that exits 0
