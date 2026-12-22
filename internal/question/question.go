@@ -9,27 +9,35 @@ import (
 
 var ErrInvalid = errors.New("invalid question")
 
-type Issue struct {
-	Title string
-	Body  string
+type Question struct {
+	Title        string
+	Background   string
+	Decision     string
+	Alternatives string
+	Tradeoffs    string
+	References   []string
 }
 
-func Parse(data []byte, branch string) (Issue, error) {
-	var q struct {
-		Decision     string `json:"decision"`
-		Alternatives string `json:"alternatives"`
-		Tradeoffs    string `json:"tradeoffs"`
+func Parse(data []byte) (Question, error) {
+	var d draft
+	if err := json.Unmarshal(data, &d.fields); err != nil {
+		return Question{}, fmt.Errorf("%w: not a JSON object: %v", ErrInvalid, err)
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&q); err != nil {
-		return Issue{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	for name, text := range map[string]*string{"title": &d.question.Title, "background": &d.question.Background, "decision": &d.question.Decision, "alternatives": &d.question.Alternatives, "tradeoffs": &d.question.Tradeoffs} {
+		given, _ := d.fields[name].(string)
+		*text = strings.TrimSpace(given)
 	}
-	decision, alternatives, tradeoffs := strings.TrimSpace(q.Decision), strings.TrimSpace(q.Alternatives), strings.TrimSpace(q.Tradeoffs)
-	if decision == "" || alternatives == "" || tradeoffs == "" {
-		return Issue{}, fmt.Errorf("%w: a question has a decision, alternatives and trade-offs, none empty", ErrInvalid)
+	references, _ := d.fields["references"].([]any)
+	for _, entry := range references {
+		reference, _ := entry.(string)
+		d.question.References = append(d.question.References, strings.TrimSpace(reference))
 	}
-	title, _, _ := strings.Cut(decision, "\n")
-	body := fmt.Sprintf("## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## Task\n\n%s\n", decision, alternatives, tradeoffs, branch)
-	return Issue{Title: title, Body: body}, nil
+	var problems []string
+	for _, check := range []func(draft) []string{givenTexts, oneLineTitle, shortTitle, givenReferences, knownFields, boundedText} {
+		problems = append(problems, check(d)...)
+	}
+	if len(problems) > 0 {
+		return Question{}, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "; "))
+	}
+	return d.question, nil
 }

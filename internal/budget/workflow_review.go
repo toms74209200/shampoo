@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/toms74209200/shampoo/internal/settings"
+	"github.com/toms74209200/shampoo/internal/usage"
 )
 
 var ErrCostCheck = errors.New("the cost check misbehaved")
@@ -27,11 +28,27 @@ type StatLine struct {
 type Stat interface{ stat() }
 
 type MergedTask struct {
-	Task      string
-	Questions int
-	Repairs   int
-	Record    string
+	Task       string
+	Questions  int
+	Repairs    int
+	Violations map[string]int
+	Findings   map[string]int
+	Spent      Spent
+	Record     string
 }
+
+//sumtype:decl
+type Spent interface{ spent() }
+
+type Unmeasured struct{}
+
+type Measured struct {
+	Tokens  usage.Tokens
+	Changed int
+}
+
+func (Unmeasured) spent() {}
+func (Measured) spent()   {}
 
 type CostJudged struct {
 	Task    string
@@ -64,13 +81,23 @@ func (CostJudged) stat()       {}
 func ParseStats(data []byte) []Stat {
 	var stats []Stat
 	for _, raw := range bytes.Split(data, []byte("\n")) {
-		var line StatLine
+		var line struct {
+			StatLine
+			Violations map[string]int `json:"violations"`
+			Findings   map[string]int `json:"findings"`
+			Tokens     *usage.Tokens  `json:"tokens"`
+			Changed    int            `json:"changed"`
+		}
 		if err := json.Unmarshal(raw, &line); err != nil {
 			continue
 		}
 		verdict := map[bool]CostVerdict{true: Costly{Task: line.Task, Check: line.Check, Output: line.Output}, false: Affordable{}}[line.Costly]
+		var spent Spent = Unmeasured{}
+		if line.Tokens != nil {
+			spent = Measured{Tokens: *line.Tokens, Changed: line.Changed}
+		}
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Record: string(raw)},
+			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Record: string(raw)},
 			"workflow": WorkflowReviewed{},
 			"human":    HumanReviewed{Issue: line.Issue},
 			"cost":     CostJudged{Task: line.Task, Verdict: verdict},
@@ -93,10 +120,19 @@ type Review struct {
 	Costly   []Costly
 }
 
+type CostlyTask struct {
+	Task   MergedTask
+	Check  string
+	Output string
+}
+
 type Escalate struct {
-	Asked    []string
-	Repaired []string
-	Costly   []Costly
+	Failed   int
+	Limits   settings.WorkflowReview
+	Merged   int
+	Asked    []MergedTask
+	Repaired []MergedTask
+	Costly   []CostlyTask
 }
 
 func (Steady) due()   {}
@@ -125,25 +161,27 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
 		case CostJudged:
 			switch verdict := stat.Verdict.(type) {
 			case Costly:
-				judged = append(judged, verdict)
+				if !slices.Contains(judged, verdict) {
+					judged = append(judged, verdict)
+				}
 			case Affordable:
 			}
 		}
 	}
-	var asked, repaired []string
-	var costly []Costly
 	recent := since[max(0, len(since)-limits.Tasks):]
+	var asked, repaired []MergedTask
+	var costly []CostlyTask
 	for _, stat := range recent {
 		if stat.Questions > 0 {
-			asked = append(asked, stat.Task)
+			asked = append(asked, stat)
 		}
 		if stat.Repairs > 0 {
-			repaired = append(repaired, stat.Task)
+			repaired = append(repaired, stat)
 		}
 	}
 	for _, verdict := range judged {
-		if slices.ContainsFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task }) && !slices.Contains(costly, verdict) {
-			costly = append(costly, verdict)
+		if at := slices.IndexFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task }); at >= 0 {
+			costly = append(costly, CostlyTask{Task: recent[at], Check: verdict.Check, Output: verdict.Output})
 		}
 	}
 	if len(asked) <= limits.MaxQuestions && len(repaired) <= limits.MaxRepairs && len(costly) == 0 {
@@ -158,9 +196,19 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
 		after = at
 	}
 	if failed > limits.MaxFailedAttempts {
-		return Escalate{Asked: asked, Repaired: repaired, Costly: costly}
+		return Escalate{Failed: failed, Limits: limits, Merged: len(recent), Asked: asked, Repaired: repaired, Costly: costly}
 	}
-	return Review{Asked: asked, Repaired: repaired, Costly: costly}
+	var review Review
+	for _, task := range asked {
+		review.Asked = append(review.Asked, task.Task)
+	}
+	for _, task := range repaired {
+		review.Repaired = append(review.Repaired, task.Task)
+	}
+	for _, found := range costly {
+		review.Costly = append(review.Costly, Costly{Task: found.Task.Task, Check: found.Check, Output: found.Output})
+	}
+	return review
 }
 
 type Costing struct {

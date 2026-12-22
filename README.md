@@ -83,7 +83,7 @@ From here, the loop runs hands-off — picking a task on a new branch, checking 
 
 ### 4. Step in only when asked
 
-- **Question issue opened**: When an agent cannot settle a trade-off, it picks an option, opens a GitHub issue (`shampoo ask`), and keeps working without waiting. Reply and close the issue whenever convenient.
+- **Question issue opened**: When an agent cannot settle a trade-off, it picks an option, opens a GitHub issue (`shampoo ask`) with the background, decision, alternatives, and trade-offs, and keeps working without waiting. Reply and close the issue whenever convenient.
 - **Loop paused (`wait-for-human` / `hand-to-human`)**: Work pauses when too many question issues are open, workflow reviews fail repeatedly, or a branch exhausts its repair budget. Close the open issues or finish the handed-off branch, then run `/shampoo-start` again.
 
 ## Documentation

@@ -3,7 +3,8 @@ Feature: Review the workflow when tasks ask a human or repair too often
   harness repair, or one the project's cost check finds costly, mean the
   workflow itself needs a review: `shampoo next` says to review it instead
   of handing a new task. Reviews that keep failing hand the workflow to a
-  human, through an issue.
+  human, through an issue that holds what to decide by: the limits exceeded,
+  and what shampoo recorded of each task.
 
   What a task may cost for its size and its kind is the project's to judge.
   shampoo records each merged task and judges no cost itself: it runs the
@@ -68,6 +69,59 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "wait-for-human"
     And an issue handing the workflow to a human is open
     And the next action names 1 question
+
+  @sha:189167c59e35
+  Scenario: The issue handing the workflow to a human says what was recorded of the tasks
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-q" that asked 2 questions
+    And a merged task "task-r" with 3 repairs, 4 violations of "lint" and 5 findings of "functions"
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human names the issues of the questions of "task-q"
+    And the issue handing the workflow to a human says "task-r"
+    And the issue handing the workflow to a human says "repairs: 3"
+    And the issue handing the workflow to a human says "`lint` 4"
+    And the issue handing the workflow to a human says "`functions` 5"
+    And the issue handing the workflow to a human says "task-x"
+    And the issue handing the workflow to a human says "700000 cache read"
+    And the issue handing the workflow to a human says "Changed lines: 3"
+    And the issue handing the workflow to a human says "5 times the usual tokens"
+    And the issue handing the workflow to a human says "close this issue"
+
+  @sha:de294761220e
+  Scenario: The issue handing the workflow to a human says what was not recorded of a costly task
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" without its tokens
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human says "task-x"
+    And the issue handing the workflow to a human says "not recorded"
+    And the issue handing the workflow to a human says "todo.md"
+
+  @sha:6e2c01b6a31f
+  Scenario: A long output of the cost check still hands the workflow to a human
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with 200000 characters
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human has at most 65536 characters
+
+  @sha:eddf092cb8a9
+  Scenario: More records of tasks than an issue holds leave whole tasks out
+    Given settings allowing 0 failed workflow reviews
+    And "shampoo next" has said to review the workflow
+    And 20 merged tasks with 3 repairs and violations of 100 rules each
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human has at most 65536 characters
+    And the issue handing the workflow to a human says "Tasks left out here"
 
   @sha:adece96e9e44
   Scenario: An open issue handing the workflow to a human takes no new task

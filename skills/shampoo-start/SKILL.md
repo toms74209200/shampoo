@@ -86,5 +86,25 @@ Drive all work through `shampoo next`:
 When a trade-off cannot be settled from the codebase or policies (or when a policy tells you to ask), choose an approach, keep working without waiting, and open a question issue:
 
 ```sh
-echo '{"decision": "...", "alternatives": "...", "tradeoffs": "..."}' | shampoo ask
+shampoo ask <<'EOF'
+{
+  "title": "How should pull requests be merged?",
+  "background": "...",
+  "decision": "...",
+  "alternatives": "...",
+  "tradeoffs": "...",
+  "references": ["internal/merge.go:12", "https://github.com/<owner>/<repo>/pull/<n>"]
+}
+EOF
 ```
+
+Write for a reader who has not followed the work and must decide from the issue alone: name things in full and explain terms the project does not define. Every field is required:
+
+- **`title`**: The question or its topic, not the whole decision; one line of at most 72 characters.
+- **`background`**: What the task is, what you found, and why it forces a decision.
+- **`decision`**: What you decided, and why.
+- **`alternatives`**: How else it could be built.
+- **`tradeoffs`**: What each choice costs and gains.
+- **`references`**: Where to look, one per entry: files with lines, issues, pull requests, docs.
+
+shampoo adds the branch, the commit, and the paths of the changed files. If it refuses the question, fix every field it names and run it again.

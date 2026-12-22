@@ -84,6 +84,9 @@ elif args[:2] == ["issue", "create"]:
     url = "https://github.example/issues/" + str(len(issues) + 1)
     value = lambda flag: args[args.index(flag) + 1]
     labels = [value("--label")] if "--label" in args else []
+    if len(value("--body")) > 65536:
+        print("GraphQL: Body is too long (maximum is 65536 characters) (createIssue)", file=sys.stderr)
+        sys.exit(1)
     issues.append({{"url": url, "labels": labels, "state": "OPEN", "title": value("--title"), "body": value("--body")}})
     (state / "issues.json").write_text(json.dumps(issues))
     print(url)
@@ -352,7 +355,7 @@ def issues_record(workspace: Path) -> Path:
     return Path(common) / "shampoo" / "issues.jsonl"
 
 
-def open_issue(workspace: Path, gh_state: Path, kind: str, recorded: bool, state: str = "OPEN") -> str:
+def open_issue(workspace: Path, gh_state: Path, kind: str, recorded: bool, state: str = "OPEN", task: str = "task-a") -> str:
     issues = json.loads((gh_state / "issues.json").read_text())
     url = f"https://github.example/issues/{len(issues) + 1}"
     issues.append({"url": url, "labels": [], "state": state})
@@ -361,7 +364,7 @@ def open_issue(workspace: Path, gh_state: Path, kind: str, recorded: bool, state
         record = issues_record(workspace)
         record.parent.mkdir(parents=True, exist_ok=True)
         with record.open("a") as file:
-            file.write(json.dumps({"issue": url, "kind": kind, "task": "task-a"}) + "\n")
+            file.write(json.dumps({"issue": url, "kind": kind, "task": task}) + "\n")
     return url
 
 

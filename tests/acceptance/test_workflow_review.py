@@ -42,6 +42,12 @@ def add_costed_task(workspace: Path, task: str, changed: int, tokens: int) -> No
         file.write(json.dumps(summary) + "\n")
 
 
+def add_recorded_task(workspace: Path, task: str, **recorded) -> None:
+    summary = {"task": task, "attempts": {}, "violations": {}, "findings": {}, "millis": {}, "repairs": 0, "questions": 0, **recorded}
+    with stats_path(workspace).open("a") as file:
+        file.write(json.dumps(summary) + "\n")
+
+
 def issues(gh_state) -> list:
     return json.loads((gh_state / "issues.json").read_text())
 
@@ -115,6 +121,33 @@ def then_issue_open(workspace, gh_state):
     assert len(got) == 1, f"got issues {issues(gh_state)!r}, recorded {urls!r}"
 
 
+def handing_body(workspace, gh_state) -> str:
+    urls = handing(workspace)
+    got = [issue["body"] for issue in issues(gh_state) if issue["url"] in urls]
+    assert len(got) == 1, f"got issues {issues(gh_state)!r}, recorded {urls!r}"
+    return got[0]
+
+
+@then(parsers.parse('the issue handing the workflow to a human says "{text}"'))
+def then_handing_says(workspace, gh_state, text):
+    body = handing_body(workspace, gh_state)
+    assert text in body, f"body={body!r}"
+
+
+@then(parsers.parse("the issue handing the workflow to a human has at most {count:d} characters"))
+def then_handing_length(workspace, gh_state, count):
+    body = handing_body(workspace, gh_state)
+    assert 0 < len(body) <= count, f"got {len(body)} characters"
+
+
+@then(parsers.parse('the issue handing the workflow to a human names the issues of the questions of "{task}"'))
+def then_handing_questions(workspace, gh_state, task):
+    body = handing_body(workspace, gh_state)
+    lines = [json.loads(line) for line in issues_record(workspace).read_text().splitlines()]
+    urls = [line["issue"] for line in lines if line["task"] == task and line["kind"] == "question"]
+    assert urls and all(url in body for url in urls), f"want {urls!r}, body={body!r}"
+
+
 @then(parsers.parse("the next action names {count:d} question"))
 def then_one_question(run_result, count):
     got = next_action(run_result).get("questions", [])
@@ -138,6 +171,33 @@ def given_costed_task(workspace, task, tokens, changed):
     add_costed_task(workspace, task, changed, tokens)
 
 
+@given(parsers.parse('a merged task "{task}" that asked {count:d} questions'))
+def given_asking_task(workspace, gh_state, task, count):
+    for _ in range(count):
+        open_issue(workspace, gh_state, "question", recorded=True, state="CLOSED", task=task)
+    add_recorded_task(workspace, task, questions=count)
+
+
+@given(parsers.parse('a merged task "{task}" without its tokens'))
+def given_unmeasured_task(workspace, task):
+    add_recorded_task(workspace, task)
+
+
+@given(parsers.parse('a merged task "{task}" with {repairs:d} repairs, {violations:d} violations of "{rule}" and {findings:d} findings of "{policy}"'))
+def given_repairing_task(workspace, task, repairs, violations, rule, findings, policy):
+    add_recorded_task(workspace, task, repairs=repairs, violations={rule: violations}, findings={policy: findings})
+
+
+@given(parsers.parse("{count:d} merged tasks with {repairs:d} repairs and violations of {rules:d} rules each"))
+def given_tasks_violating(workspace, count, repairs, rules):
+    for _ in range(count):
+        add_recorded_task(workspace, new_id(), repairs=repairs, violations={f"{new_id()}-{i}".ljust(50, "x"): 1 for i in range(rules)})
+
+
+def last_task(task: str) -> str:
+    return f"tail -n 1 <records> | grep -q {shlex.quote(json.dumps({'task': task})[1:-1])}"
+
+
 @given(parsers.parse('settings naming the cost check "{check_id}"'))
 def given_cost_check_settings(workspace, settings_sections, check_id):
     settings_sections.setdefault("state-machine.workflow-review", {})["cost-check"] = check_id
@@ -146,8 +206,13 @@ def given_cost_check_settings(workspace, settings_sections, check_id):
 
 @given(parsers.parse('a cost check "{check_id}" that finds the task "{task}" costly with "{text}"'))
 def given_cost_check_finding(workspace, settings_sections, check_id, task, text):
-    last = f"tail -n 1 <records> | grep -q {shlex.quote(json.dumps({'task': task})[1:-1])}"
-    write_check(workspace, check_id, f"if {last}; then echo {shlex.quote(text)}; exit 1; fi")
+    write_check(workspace, check_id, f"if {last_task(task)}; then echo {shlex.quote(text)}; exit 1; fi")
+    given_cost_check_settings(workspace, settings_sections, check_id)
+
+
+@given(parsers.parse('a cost check "{check_id}" that finds the task "{task}" costly with {count:d} characters'))
+def given_cost_check_printing(workspace, settings_sections, check_id, task, count):
+    write_check(workspace, check_id, f"if {last_task(task)}; then head -c {count} /dev/zero | tr '\\0' x; exit 1; fi")
     given_cost_check_settings(workspace, settings_sections, check_id)
 
 
@@ -188,7 +253,14 @@ def given_branch_checked_out(workspace, name):
 
 @given("the agent has asked a human")
 def given_asked(workspace, shampoo_binary, fake_bin):
-    question = {"decision": "Merge by squash", "alternatives": "A merge commit", "tradeoffs": "A linear history"}
+    question = {
+        "title": "How should pull requests be merged?",
+        "background": "The task adds merging, and the docs name no method.",
+        "decision": "Merge by squash",
+        "alternatives": "A merge commit",
+        "tradeoffs": "A linear history",
+        "references": ["internal/merge.go:12"],
+    }
     result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo ask", stdin=json.dumps(question))
     assert result.returncode == 0, (
         f"precondition failed: shampoo ask exited {result.returncode}: stdout={result.stdout!r}, stderr={result.stderr!r}"

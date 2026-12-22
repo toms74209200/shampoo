@@ -95,10 +95,7 @@ type ReviewingWorkflow struct {
 	Costly   []budget.Costly
 }
 
-type Escalating struct {
-	Title string
-	Body  string
-}
+type Escalating struct{ Due budget.Escalate }
 
 type Editing struct {
 	Branch   string
@@ -421,19 +418,7 @@ func Start(o Observation, opened question.Open) Observed {
 	case budget.Review:
 		return DueReview{Asked: due.Asked, Repaired: due.Repaired, Costly: due.Costly}
 	case budget.Escalate:
-		body := "Workflow reviews keep failing: the tasks below still ask a human, repair the harness too often or cost more than the project's cost check lets go. Review the workflow, then close this issue.\n\nAsked a human:\n"
-		for _, task := range due.Asked {
-			body += "- " + task + "\n"
-		}
-		body += "\nRepaired the harness:\n"
-		for _, task := range due.Repaired {
-			body += "- " + task + "\n"
-		}
-		body += "\nCostly:\n"
-		for _, costly := range due.Costly {
-			body += "- " + costly.Task + "\n"
-		}
-		return Escalating{Title: "Review the workflow: reviews keep failing", Body: body}
+		return Escalating{Due: due}
 	case budget.Steady:
 	}
 	return Settled{State: Idle{Source: o.Source}}

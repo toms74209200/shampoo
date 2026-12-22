@@ -4,6 +4,7 @@ package next
 
 import (
 	"crypto/rand"
+	mathrand "math/rand/v2"
 	"reflect"
 	"strings"
 	"testing"
@@ -90,6 +91,7 @@ func TestStart(t *testing.T) {
 	branch := rand.Text()
 	first, second := rand.Text(), rand.Text()
 	url, other := rand.Text(), rand.Text()
+	failed := mathrand.Int()
 	tests := []struct {
 		name        string
 		opened      question.Open
@@ -102,7 +104,7 @@ func TestStart(t *testing.T) {
 		{name: "when Start with the default branch and a steady workflow then returns idle", opened: question.Open{}, observation: Observation{Source: source, SourceFound: true, Default: true, Costs: budget.Judged{}, Due: budget.Steady{}}, want: Settled{State: Idle{Source: source}}},
 		{name: "when Start with the default branch and tasks whose cost is not judged then returns judging them", opened: question.Open{Questions: []string{url}}, observation: Observation{Source: source, SourceFound: true, Default: true, MaxOpen: 1, Costs: budget.Unjudged{Check: second, Costings: []budget.Costing{{Task: first}}}}, want: Judging{Check: second, Costings: []budget.Costing{{Task: first}}, Opened: question.Open{Questions: []string{url}}}},
 		{name: "when Start with the default branch and a workflow due for review then returns reviewing it with the tasks", opened: question.Open{}, observation: Observation{Source: source, SourceFound: true, Default: true, Due: budget.Review{Asked: []string{first}, Repaired: []string{second}, Costly: []budget.Costly{{Task: source}}}}, want: DueReview{Asked: []string{first}, Repaired: []string{second}, Costly: []budget.Costly{{Task: source}}}},
-		{name: "when Start with the default branch and failing workflow reviews then returns escalating with the tasks", opened: question.Open{}, observation: Observation{Source: source, SourceFound: true, Default: true, Due: budget.Escalate{Asked: []string{"a"}, Repaired: []string{"b"}, Costly: []budget.Costly{{Task: "c", Check: "d", Output: "e"}}}}, want: Escalating{Title: "Review the workflow: reviews keep failing", Body: "Workflow reviews keep failing: the tasks below still ask a human, repair the harness too often or cost more than the project's cost check lets go. Review the workflow, then close this issue.\n\nAsked a human:\n- a\n\nRepaired the harness:\n- b\n\nCostly:\n- c\n"}},
+		{name: "when Start with the default branch and failing workflow reviews then returns escalating with what is due", opened: question.Open{}, observation: Observation{Source: source, SourceFound: true, Default: true, Due: budget.Escalate{Failed: failed, Asked: []budget.MergedTask{{Task: first}}}}, want: Escalating{Due: budget.Escalate{Failed: failed, Asked: []budget.MergedTask{{Task: first}}}}},
 		{name: "when Start with the default branch and an open escalation then returns blocked by it", opened: question.Open{Workflows: []string{url}}, observation: Observation{Source: source, SourceFound: true, Default: true, Due: budget.Review{Asked: []string{first}}}, want: Settled{State: Blocked{Questions: []string{url}}}},
 	}
 	for _, tt := range tests {
