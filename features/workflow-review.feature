@@ -14,7 +14,9 @@ Feature: Review the workflow when tasks ask a human or repair too often
   tasks were merged before or after it, or since shampoo has no measure of
   what a cost check weighs, it has failed when a review is raised for the
   same again within the window. A review raised for something else does not
-  make it fail.
+  make it fail. Failed reviews count in a row only while one review follows
+  another within the window: once none does, the tasks kept within the limits
+  that long, and the count starts again.
 
   What a task may cost for its size and its kind is the project's to judge.
   shampoo records each merged task and judges no cost itself: it runs the
@@ -204,14 +206,40 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And 0 workflow reviews are recorded as judged
 
-  @sha:97f1b1ec57ce
-  Scenario: A review that improved what it was raised for lets the same be reviewed again
+  @skip
+  Scenario: A review that improved what it was raised for does not count when the next is raised
     Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
     And "shampoo next" has said to review the workflow
     And 10 merged tasks that did not
-    And 11 merged tasks that asked a human
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
     When I run "shampoo next"
     Then the next action is "review-workflow"
+    And 1 workflow review is recorded as judged, not failed
+
+  @skip
+  Scenario: A failed review followed by another at the end of the window counts
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And 10 merged tasks that asked a human
+    And 9 merged tasks that did not
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And 1 workflow review is recorded as judged, failed
+
+  @skip
+  Scenario: A failed review followed by none within the window no longer counts
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And 10 merged tasks that asked a human
+    And 10 merged tasks that did not
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And 1 workflow review is recorded as judged, failed
 
   @sha:a6a4a0a2f8f1
   Scenario: A review raised again for a costly task has failed
