@@ -98,7 +98,10 @@ func Parse(data []byte) (Settings, error) {
 	if err != nil {
 		return Settings{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	if undecoded := meta.Undecoded(); len(undecoded) > 0 {
+	undecoded := slices.DeleteFunc(meta.Undecoded(), func(key toml.Key) bool {
+		return len(key) > 1 && key[0] == "state-machine" && key[1] == "human-review"
+	})
+	if len(undecoded) > 0 {
 		return Settings{}, fmt.Errorf("%w: unknown fields %v", ErrInvalid, undecoded)
 	}
 	if file.StateMachine.Review.MaxFailedAttempts < 0 {
