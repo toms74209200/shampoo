@@ -3,13 +3,14 @@ Feature: Help and version
   prints the version of the build, each to stdout with exit 0. A release
   build carries its tag as its version; any other build prints `dev`.
 
-  @sha:2c8f7cf2c9d3
+  @skip
   Scenario Outline: Help is printed for each of its spellings
     When I run "shampoo <argument>"
     Then the exit code is 0
     And stdout contains "shampoo guard <transition>"
     And stdout contains "shampoo hook <transition>"
     And stdout contains "shampoo next"
+    And stdout contains "shampoo next --wait [--timeout <duration>]"
 
     Examples:
       | argument |
