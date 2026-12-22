@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 	"github.com/toms74209200/shampoo/internal/usage"
 )
@@ -135,6 +137,10 @@ func TestRepairs(t *testing.T) {
 func TestCompact(t *testing.T) {
 	open := rand.Text()
 	merged := rand.Text()
+	untold := Telemetry{LeadTime: Unknown{}, PRTime: Unknown{}, CITime: Unknown{}, ReviewTime: Unknown{}, FailedCI: map[string]int{}, Misjudged: map[string]int{}, Exceptions: map[string]int{}, Severities: map[string]int{}, Resolutions: map[string]map[review.Resolution]int{}, Disputes: map[string]int{}, Kept: map[string]int{}}
+	merging := TaskMerged{Lead: Known{Time: time.Hour}, PR: Unknown{}, CI: Unknown{}}
+	finished := untold
+	finished.LeadTime = Known{Time: time.Hour}
 	tests := []struct {
 		name   string
 		lines  []Line
@@ -156,7 +162,7 @@ func TestCompact(t *testing.T) {
 				{Run: "3", Task: open, Transition: "edit", Rule: "lint", Check: "lint", Outcome: rule.Outcome("pass"), Millis: 2},
 				{Run: "4", Rule: "lint", Check: "lint", Outcome: rule.Outcome("task-failure"), Millis: 1},
 			},
-				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"lint": 1}, Findings: map[string]int{}, Millis: map[string]int64{"lint": 12}}}},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"lint": 1}, Findings: map[string]int{}, Millis: map[string]int64{"lint": 12}, Telemetry: untold}}},
 		},
 		{
 			name: "when Compact with a merged task inside the window then returns its summary with its repairs keeping its lines without the task",
@@ -177,7 +183,7 @@ func TestCompact(t *testing.T) {
 				{Run: "3", Task: open, Transition: "edit", Rule: "lint", Check: "lint", Outcome: rule.Outcome("pass"), Millis: 2},
 				{Run: "4", Rule: "lint", Check: "lint", Outcome: rule.Outcome("task-failure"), Millis: 1},
 			},
-				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"lint": 1}, Findings: map[string]int{}, Millis: map[string]int64{"lint": 12}, Repairs: 1}}},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"lint": 1}, Findings: map[string]int{}, Millis: map[string]int64{"lint": 12}, Telemetry: untold, Repairs: 1}}},
 		},
 		{
 			name: "when Compact with skipped lines after the runs of a merged task then returns the latest runs kept beside the latest skipped lines",
@@ -192,7 +198,7 @@ func TestCompact(t *testing.T) {
 				{Run: "2", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
 				{Run: "4", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("task-failure"), Skipped: true},
 			},
-				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 4}, Violations: map[string]int{"scenarios": 2}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 12}}}},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 4}, Violations: map[string]int{"scenarios": 2}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 12}, Telemetry: untold}}},
 		},
 		{
 			name: "when Compact with a skipped line before the runs in the window then returns the runs without it",
@@ -204,7 +210,7 @@ func TestCompact(t *testing.T) {
 			want: Compaction{Kept: []Line{
 				{Run: "2", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
 			},
-				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"scenarios": 1}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 7}}}},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"scenarios": 1}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 7}, Telemetry: untold}}},
 		},
 		{
 			name: "when Compact with findings of a merged task then returns its findings by policy keeping them apart from rules in the window",
@@ -217,7 +223,7 @@ func TestCompact(t *testing.T) {
 				{Run: "1", Transition: "review", Policy: "functions", Outcome: rule.Outcome("finding")},
 				{Run: "2", Transition: "edit", Rule: "lint", Check: "lint", Outcome: rule.Outcome("pass"), Millis: 3},
 			},
-				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"review": 1, "edit": 1}, Violations: map[string]int{}, Findings: map[string]int{"functions": 1}, Millis: map[string]int64{"lint": 3}}}},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"review": 1, "edit": 1}, Violations: map[string]int{}, Findings: map[string]int{"functions": 1}, Millis: map[string]int64{"lint": 3}, Telemetry: untold}}},
 		},
 		{
 			name: "when Compact with token usage of a merged task then returns its tokens summed by kind and its latest changed lines without keeping them",
@@ -226,13 +232,25 @@ func TestCompact(t *testing.T) {
 				{Run: "2", Task: merged, Transition: "usage", Tokens: &usage.Tokens{Input: 10, CacheCreation: 20, CacheRead: 30, Output: 40}, Changed: 7},
 			},
 			window: 4,
-			want:   Compaction{Summaries: []Summary{{Task: merged, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Tokens: &usage.Tokens{Input: 11, CacheCreation: 22, CacheRead: 33, Output: 44}, Changed: 7}}},
+			want:   Compaction{Summaries: []Summary{{Task: merged, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Telemetry: untold, Tokens: &usage.Tokens{Input: 11, CacheCreation: 22, CacheRead: 33, Output: 44}, Changed: 7}}},
 		},
 		{
 			name:   "when Compact with the kind of a merged task then returns its summary with the kind without keeping its line",
 			lines:  []Line{{Task: merged, Transition: "open", Kind: "workflow"}},
 			window: 1,
-			want:   Compaction{Summaries: []Summary{{Task: merged, Kind: "workflow", Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}}}},
+			want:   Compaction{Summaries: []Summary{{Task: merged, Kind: "workflow", Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Telemetry: untold}}},
+		},
+		{
+			name:   "when Compact with what was observed of a merged task then returns its summary with it without keeping its line or counting an attempt",
+			lines:  []Line{{Task: merged, Transition: "observed", Facts: Facts{merging}}},
+			window: 1,
+			want:   Compaction{Summaries: []Summary{{Task: merged, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}, Telemetry: finished}}},
+		},
+		{
+			name:   "when Compact with what was observed of an open task then returns it kept",
+			lines:  []Line{{Task: open, Transition: "observed", Facts: Facts{merging}}},
+			window: 0,
+			want:   Compaction{Kept: []Line{{Task: open, Transition: "observed", Facts: Facts{merging}}}},
 		},
 		{
 			name: "when Compact with token usage of an open task then returns it kept",

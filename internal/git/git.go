@@ -143,6 +143,16 @@ func (r Repository) Branch() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+func (r Repository) Reflog(branch string) ([]byte, error) {
+	cmd := exec.Command("git", "log", "--walk-reflogs", "--ignore-missing", "--date=unix", "--format=%gd%x09%gs", "refs/heads/"+branch, "--")
+	cmd.Dir = r.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git log --walk-reflogs: %w", err)
+	}
+	return out, nil
+}
+
 func (r Repository) Unmerged() ([]string, error) {
 	cmd := exec.Command("git", "branch", "--no-merged", "HEAD", "--format=%(refname:short)")
 	cmd.Dir = r.Root
