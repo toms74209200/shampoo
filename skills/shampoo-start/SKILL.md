@@ -63,7 +63,7 @@ Drive all work through `shampoo next`:
 - Run `shampoo next --wait`. It checks again until the action is no longer `wait`, merges the PR itself once its checks pass, and prints the next action (`merged`, `fix-pr`, ...). Do not watch CI (`gh run watch`), poll, or merge by hand.
   - **If you are notified when a background command exits**: run it in the background, and leave its worktree and branch as they are until it exits.
   - **Otherwise**: run it in the foreground with `--timeout <duration>` below your command time limit (for example, `--timeout 9m` for a limit of 10 minutes), and run it again while it prints `wait`.
-- Follow the action it prints; do not run `shampoo next` in between. If it exits non-zero because the checks took longer than `max-wait-minutes`, report it.
+- Follow the action it prints; do not run `shampoo next` in between. If it exits non-zero because a `gh` call failed, as on a network error, run it again; if because the checks took longer than `max-wait-minutes`, or if `gh` keeps failing, report it.
 
 ### `fix-pr`
 - Inspect each failed run in `failures` (`workflow`, `url`, e.g. with `gh run view --log-failed`), fix the cause on `branch`, commit, pass `shampoo guard task`, push, and run `shampoo next`.
