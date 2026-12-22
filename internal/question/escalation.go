@@ -22,20 +22,10 @@ func Escalate(due budget.Escalate, records []Record, source string) Issue {
 
 | Merged tasks that | Count | Limit |
 |---|---|---|
-`, due.Failed, due.Limits.MaxFailedAttempts, due.Merged, due.Limits.Tasks)
-	for _, row := range []struct {
-		what  string
-		count int
-		limit int
-		from  string
-	}{
-		{what: "asked a human", count: len(due.Asked), limit: due.Limits.MaxQuestions, from: " (`max-questions`)"},
-		{what: "repaired the harness", count: len(due.Repaired), limit: due.Limits.MaxRepairs, from: " (`max-repairs`)"},
-		{what: "the cost check found costly", count: len(due.Costly)},
-	} {
-		exceeded := map[bool]string{true: ", exceeded"}[row.count > row.limit]
-		body += fmt.Sprintf("| %s | %d | %d%s%s |\n", row.what, row.count, row.limit, row.from, exceeded)
-	}
+| asked a human | %d | at most %d (`+"`max-questions`"+`) |
+| repaired the harness | %d | at most %d (`+"`max-repairs`"+`) |
+| the cost check found costly | %d | at most 0 |
+`, due.Failed, due.Limits.MaxFailedAttempts, due.Merged, due.Limits.Tasks, len(due.Asked), due.Limits.MaxQuestions, len(due.Repaired), due.Limits.MaxRepairs, len(due.Costly))
 	body += fmt.Sprintf(`
 ## What to do
 
@@ -84,9 +74,12 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 		body += "\n## Tasks the cost check found costly\n"
 	}
 	for _, costly := range due.Costly {
-		body += fmt.Sprintf("\n### `%s`\n\n- Changed lines: %d\n", costly.Task.Task, costly.Task.Changed)
-		if tokens := costly.Task.Tokens; tokens != nil {
-			body += fmt.Sprintf("- Tokens: %d input, %d cache creation, %d cache read, %d output\n", tokens.Input, tokens.CacheCreation, tokens.CacheRead, tokens.Output)
+		body += fmt.Sprintf("\n### `%s`\n\n", costly.Task.Task)
+		switch spent := costly.Task.Spent.(type) {
+		case budget.Measured:
+			body += fmt.Sprintf("- Changed lines: %d\n- Tokens: %d input, %d cache creation, %d cache read, %d output\n", spent.Changed, spent.Tokens.Input, spent.Tokens.CacheCreation, spent.Tokens.CacheRead, spent.Tokens.Output)
+		case budget.Unmeasured:
+			body += "- Changed lines and tokens: not recorded\n"
 		}
 		output := strings.TrimSpace(strings.ReplaceAll(costly.Output, "\x00", ""))
 		if output == "" {

@@ -33,10 +33,22 @@ type MergedTask struct {
 	Repairs    int
 	Violations map[string]int
 	Findings   map[string]int
-	Tokens     *usage.Tokens
-	Changed    int
+	Spent      Spent
 	Record     string
 }
+
+//sumtype:decl
+type Spent interface{ spent() }
+
+type Unmeasured struct{}
+
+type Measured struct {
+	Tokens  usage.Tokens
+	Changed int
+}
+
+func (Unmeasured) spent() {}
+func (Measured) spent()   {}
 
 type CostJudged struct {
 	Task    string
@@ -80,8 +92,12 @@ func ParseStats(data []byte) []Stat {
 			continue
 		}
 		verdict := map[bool]CostVerdict{true: Costly{Task: line.Task, Check: line.Check, Output: line.Output}, false: Affordable{}}[line.Costly]
+		var spent Spent = Unmeasured{}
+		if line.Tokens != nil {
+			spent = Measured{Tokens: *line.Tokens, Changed: line.Changed}
+		}
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Tokens: line.Tokens, Changed: line.Changed, Record: string(raw)},
+			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Record: string(raw)},
 			"workflow": WorkflowReviewed{},
 			"human":    HumanReviewed{Issue: line.Issue},
 			"cost":     CostJudged{Task: line.Task, Verdict: verdict},

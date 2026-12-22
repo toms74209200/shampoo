@@ -26,7 +26,7 @@ func TestEscalate(t *testing.T) {
 			name:   "when Escalate with reviews that failed then returns the limits and what to do",
 			due:    budget.Escalate{Failed: 4, Limits: settings.WorkflowReview{Tasks: 20, MaxQuestions: 1, MaxFailedAttempts: 3}, Merged: 9, Asked: []budget.MergedTask{{Task: "a"}, {Task: "b"}}},
 			source: "todo.md",
-			has:    []string{"- Failed reviews in a row: 4 (`max-failed-attempts` allows 3)\n", "- Merged tasks counted: 9 (those since the latest review, the latest 20 at most)\n", "| asked a human | 2 | 1 (`max-questions`), exceeded |\n", "| repaired the harness | 0 | 0 (`max-repairs`) |\n", "| the cost check found costly | 0 | 0 |\n", ".shampoo/policies/", "`todo.md`, the task source", "close this issue"},
+			has:    []string{"- Failed reviews in a row: 4 (`max-failed-attempts` allows 3)\n", "- Merged tasks counted: 9 (those since the latest review, the latest 20 at most)\n", "| asked a human | 2 | at most 1 (`max-questions`) |\n", "| repaired the harness | 0 | at most 0 (`max-repairs`) |\n", "| the cost check found costly | 0 | at most 0 |\n", ".shampoo/policies/", "`todo.md`, the task source", "close this issue"},
 		},
 		{
 			name:    "when Escalate with a task that asked then returns its questions of the records and no other section",
@@ -42,6 +42,18 @@ func TestEscalate(t *testing.T) {
 			lacks: []string{"## Tasks that asked", "no violation"},
 		},
 		{
+			name:  "when Escalate with a task that repaired with violations only then returns them",
+			due:   budget.Escalate{Repaired: []budget.MergedTask{{Task: "a", Repairs: 1, Violations: map[string]int{"lint": 3}}}},
+			has:   []string{"- `a`, repairs: 1\n  - violations by rule: `lint` 3\n"},
+			lacks: []string{"no violation", "findings by policy"},
+		},
+		{
+			name:  "when Escalate with a task that repaired with findings only then returns them",
+			due:   budget.Escalate{Repaired: []budget.MergedTask{{Task: "a", Repairs: 1, Findings: map[string]int{"functions": 4}}}},
+			has:   []string{"- `a`, repairs: 1\n  - `must` findings by policy: `functions` 4\n"},
+			lacks: []string{"no violation", "violations by rule"},
+		},
+		{
 			name:  "when Escalate with a task that repaired without a violation then returns why",
 			due:   budget.Escalate{Repaired: []budget.MergedTask{{Task: "a", Repairs: 1}}},
 			has:   []string{"- `a`, repairs: 1\n  - no violation or finding recorded, so a check was slow or misbehaved\n"},
@@ -49,20 +61,26 @@ func TestEscalate(t *testing.T) {
 		},
 		{
 			name:  "when Escalate with a costly task then returns its tokens and the output of the check",
-			due:   budget.Escalate{Costly: []budget.CostlyTask{{Task: budget.MergedTask{Task: "a", Changed: 5, Tokens: &usage.Tokens{Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}}, Check: "cost", Output: "5 times\x00\n"}}},
+			due:   budget.Escalate{Costly: []budget.CostlyTask{{Task: budget.MergedTask{Task: "a", Spent: budget.Measured{Tokens: usage.Tokens{Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}, Changed: 5}}, Check: "cost", Output: "5 times\x00\n"}}},
 			has:   []string{"\n## Tasks the cost check found costly\n\n### `a`\n\n- Changed lines: 5\n- Tokens: 1 input, 2 cache creation, 3 cache read, 4 output\n- Check: `cost`, which printed:\n\n```\n5 times\n```\n"},
 			lacks: []string{"\x00"},
 		},
 		{
-			name:  "when Escalate with a costly task without tokens and a silent check then returns neither",
-			due:   budget.Escalate{Costly: []budget.CostlyTask{{Task: budget.MergedTask{Task: "a", Changed: 5}, Check: "cost", Output: "\n"}}},
-			has:   []string{"- Changed lines: 5\n- Check: `cost`, which printed nothing\n"},
-			lacks: []string{"Tokens:", "```"},
+			name:  "when Escalate with a costly task not measured and a silent check then returns that neither is known",
+			due:   budget.Escalate{Costly: []budget.CostlyTask{{Task: budget.MergedTask{Task: "a", Spent: budget.Unmeasured{}}, Check: "cost", Output: "\n"}}},
+			has:   []string{"- Changed lines and tokens: not recorded\n- Check: `cost`, which printed nothing\n"},
+			lacks: []string{"Changed lines: ", "```"},
 		},
 		{
 			name: "when Escalate with an output holding a fence then returns it in a longer one",
 			due:  budget.Escalate{Costly: []budget.CostlyTask{{Check: "cost", Output: "```\nx\n```"}}},
 			has:  []string{"\n````\n```\nx\n```\n````\n"},
+		},
+		{
+			name:  "when Escalate with an output as long as shown then returns it whole",
+			due:   budget.Escalate{Costly: []budget.CostlyTask{{Check: "cost", Output: strings.Repeat("x", 2000)}}},
+			has:   []string{"which printed:\n\n```\n" + strings.Repeat("x", 2000) + "\n```\n"},
+			lacks: []string{"the first"},
 		},
 		{
 			name:  "when Escalate with a long output then returns its first bytes in whole characters",
@@ -126,6 +144,31 @@ func TestEscalateLong(t *testing.T) {
 
 			if len(got.Body) > tt.most || !utf8.ValidString(got.Body) || !strings.Contains(got.Body, tt.has) || !strings.HasSuffix(got.Body, tt.ending) {
 				t.Errorf("got %d bytes %q, want at most %d with %q ending with %q", len(got.Body), got.Body, tt.most, tt.has, tt.ending)
+			}
+		})
+	}
+}
+
+func TestEscalateFull(t *testing.T) {
+	source := rand.Text()
+	tests := []struct {
+		name   string
+		size   int
+		fill   string
+		ending string
+	}{
+		{name: "when Escalate with as many bytes as an issue is given then returns the body whole", size: 60000, fill: "x", ending: "x`, questions: 0\n"},
+		{name: "when Escalate with one byte more than an issue is given then returns the body cut", size: 60001, fill: "x", ending: "x`, questions: 0\n\nThe rest is cut: it is longer than an issue holds.\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			empty := Escalate(budget.Escalate{Asked: []budget.MergedTask{{}}}, nil, source)
+			task := strings.Repeat(tt.fill, tt.size-len(empty.Body))
+
+			got := Escalate(budget.Escalate{Asked: []budget.MergedTask{{Task: task}}}, nil, source)
+
+			if !strings.HasSuffix(got.Body, tt.ending) {
+				t.Errorf("got %d bytes %q, want them to end with %q", len(got.Body), got.Body, tt.ending)
 			}
 		})
 	}
