@@ -271,6 +271,7 @@ Feature: Follow a pull request to its merge
       | -1    |
 
   @skip
+  @sha:b428f6a54c77
   Scenario Outline: A pull request that cannot be looked up is a workflow failure
     Given a workflow "go" on pull requests to paths "**.go"
     And "shampoo guard task" has passed
