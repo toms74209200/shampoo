@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/toms74209200/shampoo/internal/budget"
@@ -15,7 +16,7 @@ const (
 )
 
 func Escalate(due budget.Escalate, records []Record, source string) Issue {
-	body := fmt.Sprintf(`shampoo has agents review the workflow when too many merged tasks ask a human, repair the harness or cost too much. A review fails when the tasks merged after it exceed the limits again. Reviews keep failing, so a human must decide what to change. Until this issue is closed, shampoo hands no new task.
+	body := fmt.Sprintf(`shampoo has agents review the workflow when too many merged tasks ask a human, repair the harness or cost too much. A review fails when it did not improve what it was raised for. Reviews keep failing, so a human must decide what to change. Until this issue is closed, shampoo hands no new task.
 
 - Failed reviews in a row: %d (`+"`max-failed-attempts`"+` allows %d)
 - Merged tasks counted: %d (those since the latest review, the latest %d at most)
@@ -25,7 +26,7 @@ func Escalate(due budget.Escalate, records []Record, source string) Issue {
 | asked a human | %d | at most %d (`+"`max-questions`"+`) |
 | repaired the harness | %d | at most %d (`+"`max-repairs`"+`) |
 | the cost check found costly | %d | at most 0 |
-`, due.Failed, due.Limits.MaxFailedAttempts, due.Merged, due.Limits.Tasks, len(due.Asked), due.Limits.MaxQuestions, len(due.Repaired), due.Limits.MaxRepairs, len(due.Costly))
+`, len(due.Failed), due.Limits.MaxFailedAttempts, due.Merged, due.Limits.Tasks, len(due.Asked), due.Limits.MaxQuestions, len(due.Repaired), due.Limits.MaxRepairs, len(due.Costly))
 	body += fmt.Sprintf(`
 ## What to do
 
@@ -38,7 +39,25 @@ Look for what the tasks below have in common, and change it:
 
 Then close this issue: the work goes on, and the tasks are counted afresh.
 `, source)
-	var asked, repaired, costly []string
+	var failed, asked, repaired, costly []string
+	for _, review := range due.Failed {
+		entry := fmt.Sprintf("- Workflow review %d\n", review.Line.Of)
+		for _, raise := range review.Raised {
+			noun := map[bool]string{true: "task", false: "tasks"}[raise.Count == 1]
+			entry += fmt.Sprintf("  - raised for %s: %d %s, at most %d\n", raise.For, raise.Count, noun, raise.Limit)
+		}
+		for _, outcome := range review.Line.Outcomes {
+			entry += fmt.Sprintf("  - %s afterwards: %s\n", outcome.For, outcome.Verdict)
+		}
+		var compared []string
+		for _, c := range review.Line.Effect {
+			compared = append(compared, fmt.Sprintf("`%s` %s to %s, %s", c.Measure, strconv.FormatFloat(c.Before, 'f', -1, 64), strconv.FormatFloat(c.After, 'f', -1, 64), c.Verdict))
+		}
+		if len(compared) == 0 {
+			compared = []string{"not known, since fewer than 10 tasks were merged before it or after it"}
+		}
+		failed = append(failed, entry+"  - effect: "+strings.Join(compared, "; ")+"\n")
+	}
 	for _, task := range due.Asked {
 		entry := fmt.Sprintf("- `%s`, questions: %d\n", task.Task, task.Questions)
 		for _, record := range records {
@@ -92,6 +111,7 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 		heading string
 		entries []string
 	}{
+		{heading: "Reviews that failed", entries: failed},
 		{heading: "Tasks that asked a human", entries: asked},
 		{heading: "Tasks that repaired the harness", entries: repaired},
 		{heading: "Tasks the cost check found costly", entries: costly},
@@ -112,5 +132,5 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 			body += fmt.Sprintf("\nTasks left out here, since the issue would be too long: %d\n", left)
 		}
 	}
-	return Issue{Title: fmt.Sprintf("Decide how to fix the workflow (failed reviews in a row: %d)", due.Failed), Body: body}
+	return Issue{Title: fmt.Sprintf("Decide how to fix the workflow (failed reviews in a row: %d)", len(due.Failed)), Body: body}
 }

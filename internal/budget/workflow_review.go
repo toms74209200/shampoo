@@ -14,14 +14,19 @@ import (
 var ErrCostCheck = errors.New("the cost check misbehaved")
 
 type StatLine struct {
-	Task      string `json:"task,omitempty"`
-	Questions int    `json:"questions,omitempty"`
-	Repairs   int    `json:"repairs,omitempty"`
-	Review    string `json:"review,omitempty"`
-	Issue     string `json:"issue,omitempty"`
-	Check     string `json:"check,omitempty"`
-	Costly    bool   `json:"costly,omitempty"`
-	Output    string `json:"output,omitempty"`
+	Task      string       `json:"task,omitempty"`
+	Questions int          `json:"questions,omitempty"`
+	Repairs   int          `json:"repairs,omitempty"`
+	Review    string       `json:"review,omitempty"`
+	Raised    []Raise      `json:"raised,omitempty"`
+	Of        int          `json:"of,omitempty"`
+	Failed    bool         `json:"failed,omitempty"`
+	Outcomes  []Outcome    `json:"outcomes,omitempty"`
+	Effect    []Comparison `json:"effect,omitempty"`
+	Issue     string       `json:"issue,omitempty"`
+	Check     string       `json:"check,omitempty"`
+	Costly    bool         `json:"costly,omitempty"`
+	Output    string       `json:"output,omitempty"`
 }
 
 //sumtype:decl
@@ -29,11 +34,13 @@ type Stat interface{ stat() }
 
 type MergedTask struct {
 	Task       string
+	Kind       string
 	Questions  int
 	Repairs    int
 	Violations map[string]int
 	Findings   map[string]int
 	Spent      Spent
+	Measures   map[string]float64
 	Record     string
 }
 
@@ -69,22 +76,34 @@ type Affordable struct{}
 func (Costly) costVerdict()     {}
 func (Affordable) costVerdict() {}
 
-type WorkflowReviewed struct{}
+type WorkflowReviewed struct{ Raised []Raise }
+
+type WorkflowReviewedUnexplained struct{}
+
+type ReviewJudged struct {
+	Of         int
+	Conclusion Conclusion
+}
 
 type HumanReviewed struct{ Issue string }
 
-func (MergedTask) stat()       {}
-func (WorkflowReviewed) stat() {}
-func (HumanReviewed) stat()    {}
-func (CostJudged) stat()       {}
+func (MergedTask) stat()                  {}
+func (WorkflowReviewed) stat()            {}
+func (WorkflowReviewedUnexplained) stat() {}
+func (ReviewJudged) stat()                {}
+func (HumanReviewed) stat()               {}
+func (CostJudged) stat()                  {}
 
 func ParseStats(data []byte) []Stat {
 	var stats []Stat
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		var line struct {
 			StatLine
+			Kind       string         `json:"kind"`
+			Attempts   map[string]int `json:"attempts"`
 			Violations map[string]int `json:"violations"`
 			Findings   map[string]int `json:"findings"`
+			Millis     map[string]int `json:"millis"`
 			Tokens     *usage.Tokens  `json:"tokens"`
 			Changed    int            `json:"changed"`
 		}
@@ -92,13 +111,29 @@ func ParseStats(data []byte) []Stat {
 			continue
 		}
 		verdict := map[bool]CostVerdict{true: Costly{Task: line.Task, Check: line.Check, Output: line.Output}, false: Affordable{}}[line.Costly]
+		measures := map[string]float64{"questions": float64(line.Questions), "repairs": float64(line.Repairs)}
 		var spent Spent = Unmeasured{}
 		if line.Tokens != nil {
 			spent = Measured{Tokens: *line.Tokens, Changed: line.Changed}
+			measures["input-tokens"] = float64(line.Tokens.Input)
+			measures["cache-creation-tokens"] = float64(line.Tokens.CacheCreation)
+			measures["cache-read-tokens"] = float64(line.Tokens.CacheRead)
+			measures["output-tokens"] = float64(line.Tokens.Output)
+			measures["changed"] = float64(line.Changed)
 		}
+		for measure, counts := range map[string]map[string]int{"attempts": line.Attempts, "violations": line.Violations, "findings": line.Findings, "millis": line.Millis} {
+			total := 0
+			for _, count := range counts {
+				total += count
+			}
+			measures[measure] = float64(total)
+		}
+		reviewed := map[bool]Stat{true: WorkflowReviewed{Raised: line.Raised}, false: WorkflowReviewedUnexplained{}}[len(line.Raised) > 0]
+		conclusion := map[bool]Conclusion{true: Failed{Line: line.StatLine}, false: Held{Line: line.StatLine}}[line.Failed]
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Record: string(raw)},
-			"workflow": WorkflowReviewed{},
+			"":         MergedTask{Task: line.Task, Kind: line.Kind, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Measures: measures, Record: string(raw)},
+			"workflow": reviewed,
+			"judged":   ReviewJudged{Of: line.Of, Conclusion: conclusion},
 			"human":    HumanReviewed{Issue: line.Issue},
 			"cost":     CostJudged{Task: line.Task, Verdict: verdict},
 		}
@@ -115,6 +150,7 @@ type Due interface{ due() }
 type Steady struct{}
 
 type Review struct {
+	Raised   []Raise
 	Asked    []string
 	Repaired []string
 	Costly   []Costly
@@ -126,8 +162,14 @@ type CostlyTask struct {
 	Output string
 }
 
+type FailedReview struct {
+	Raised []Raise
+	Line   StatLine
+}
+
 type Escalate struct {
-	Failed   int
+	Failed   []FailedReview
+	Raised   []Raise
 	Limits   settings.WorkflowReview
 	Merged   int
 	Asked    []MergedTask
@@ -139,25 +181,36 @@ func (Steady) due()   {}
 func (Review) due()   {}
 func (Escalate) due() {}
 
-func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
-	merged := 0
-	var reviews []int
-	var humans []bool
-	var since []MergedTask
+type Standing struct {
+	Due    Due
+	Judged []StatLine
+	Effect []Comparison
+}
+
+func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
+	number := 0
+	var reviews []Raising
+	settled := map[int]Conclusion{}
+	var since, compared []MergedTask
 	var judged []Costly
 	for _, stat := range stats {
 		switch stat := stat.(type) {
 		case WorkflowReviewed:
-			reviews = append(reviews, merged)
-			humans = append(humans, false)
+			number++
+			reviews = append(reviews, Raising{Number: number, At: len(compared), Raised: stat.Raised})
 			since, judged = nil, nil
+		case WorkflowReviewedUnexplained:
+			number++
+			since, judged = nil, nil
+		case ReviewJudged:
+			settled[stat.Of] = stat.Conclusion
 		case HumanReviewed:
-			reviews = append(reviews, merged)
-			humans = append(humans, true)
-			since, judged = nil, nil
+			reviews, since, judged = nil, nil, nil
 		case MergedTask:
-			merged++
 			since = append(since, stat)
+			if stat.Kind != "workflow" {
+				compared = append(compared, stat)
+			}
 		case CostJudged:
 			switch verdict := stat.Verdict.(type) {
 			case Costly:
@@ -184,31 +237,52 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
 			costly = append(costly, CostlyTask{Task: recent[at], Check: verdict.Check, Output: verdict.Output})
 		}
 	}
-	if len(asked) <= limits.MaxQuestions && len(repaired) <= limits.MaxRepairs && len(costly) == 0 {
-		return Steady{}
-	}
-	failed, after := 0, merged
-	for i, at := range slices.Backward(reviews) {
-		if humans[i] || after-at > limits.Tasks {
-			break
-		}
-		failed++
-		after = at
-	}
-	if failed > limits.MaxFailedAttempts {
-		return Escalate{Failed: failed, Limits: limits, Merged: len(recent), Asked: asked, Repaired: repaired, Costly: costly}
-	}
-	var review Review
+	review := Review{}
 	for _, task := range asked {
 		review.Asked = append(review.Asked, task.Task)
 	}
 	for _, task := range repaired {
 		review.Repaired = append(review.Repaired, task.Task)
 	}
+	var costlyTasks []string
 	for _, found := range costly {
 		review.Costly = append(review.Costly, Costly{Task: found.Task.Task, Check: found.Check, Output: found.Output})
+		costlyTasks = append(costlyTasks, found.Task.Task)
 	}
-	return review
+	for _, raise := range []Raise{{For: ForAsked, Tasks: review.Asked, Limit: limits.MaxQuestions}, {For: ForRepaired, Tasks: review.Repaired, Limit: limits.MaxRepairs}, {For: ForCostly, Tasks: costlyTasks}} {
+		raise.Count = len(raise.Tasks)
+		if raise.Count > raise.Limit {
+			review.Raised = append(review.Raised, raise)
+		}
+	}
+	window := max(limits.Tasks, enough)
+	var failed []FailedReview
+	var lines []StatLine
+	var effect []Comparison
+	raisings := append(slices.Clone(reviews), Raising{At: len(compared), Raised: review.Raised})
+	for i, past := range reviews {
+		effect = Effect(compared[max(0, past.At-window):past.At], compared[past.At:])
+		conclusion, recorded := settled[past.Number]
+		if !recorded {
+			conclusion = Conclude(past, effect, raisings[i+1:], window)
+			lines = append(lines, conclusion.Lines()...)
+		}
+		switch conclusion := conclusion.(type) {
+		case Failed:
+			failed = append(failed, FailedReview{Raised: past.Raised, Line: conclusion.Line})
+		case Held:
+			failed = nil
+		case Pending:
+		}
+	}
+	var due Due = review
+	switch {
+	case len(review.Raised) == 0:
+		due = Steady{}
+	case len(failed) > limits.MaxFailedAttempts:
+		due = Escalate{Failed: failed, Raised: review.Raised, Limits: limits, Merged: len(recent), Asked: asked, Repaired: repaired, Costly: costly}
+	}
+	return Standing{Due: due, Judged: lines, Effect: effect}
 }
 
 type Costing struct {
@@ -249,8 +323,9 @@ func Uncosted(stats []Stat, limits settings.WorkflowReview) Costs {
 			if at := slices.IndexFunc(costings, func(costing Costing) bool { return costing.Task == stat.Task }); at >= 0 {
 				costings = slices.Delete(costings, at, at+1)
 			}
-		case WorkflowReviewed, HumanReviewed:
+		case WorkflowReviewed, WorkflowReviewedUnexplained, HumanReviewed:
 			costings = nil
+		case ReviewJudged:
 		}
 	}
 	if len(costings) == 0 {

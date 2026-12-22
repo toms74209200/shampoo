@@ -28,8 +28,19 @@ func TestEscalate(t *testing.T) {
 	}{
 		{
 			name: "when Escalate with reviews that failed then returns the limits and what to do",
-			due:  budget.Escalate{Failed: one, Limits: settings.WorkflowReview{Tasks: two, MaxQuestions: three, MaxRepairs: four, MaxFailedAttempts: five}, Merged: six, Asked: []budget.MergedTask{{Task: task}, {Task: other}}},
-			has:  []string{"- Failed reviews in a row: " + fmt.Sprint(one) + " (`max-failed-attempts` allows " + fmt.Sprint(five) + ")\n", "- Merged tasks counted: " + fmt.Sprint(six) + " (those since the latest review, the latest " + fmt.Sprint(two) + " at most)\n", "| asked a human | 2 | at most " + fmt.Sprint(three) + " (`max-questions`) |\n", "| repaired the harness | 0 | at most " + fmt.Sprint(four) + " (`max-repairs`) |\n", "| the cost check found costly | 0 | at most 0 |\n", ".shampoo/policies/", "`" + source + "`, the task source", "close this issue"},
+			due:  budget.Escalate{Failed: make([]budget.FailedReview, 7), Limits: settings.WorkflowReview{Tasks: two, MaxQuestions: three, MaxRepairs: four, MaxFailedAttempts: five}, Merged: six, Asked: []budget.MergedTask{{Task: task}, {Task: other}}},
+			has:  []string{"- Failed reviews in a row: 7 (`max-failed-attempts` allows " + fmt.Sprint(five) + ")\n", "- Merged tasks counted: " + fmt.Sprint(six) + " (those since the latest review, the latest " + fmt.Sprint(two) + " at most)\n", "| asked a human | 2 | at most " + fmt.Sprint(three) + " (`max-questions`) |\n", "| repaired the harness | 0 | at most " + fmt.Sprint(four) + " (`max-repairs`) |\n", "| the cost check found costly | 0 | at most 0 |\n", ".shampoo/policies/", "`" + source + "`, the task source", "close this issue"},
+		},
+		{
+			name:  "when Escalate with a failed review then returns what raised it and its effect",
+			due:   budget.Escalate{Failed: []budget.FailedReview{{Raised: []budget.Raise{{For: "asked", Count: 11, Limit: one}, {For: "costly", Count: 1, Limit: two}}, Line: budget.StatLine{Of: three, Outcomes: []budget.Outcome{{For: "asked", Verdict: "unchanged"}}, Effect: []budget.Comparison{{Measure: first, Before: 2000000, After: 1000000.5, Verdict: "unchanged"}, {Measure: second, Before: 2, After: 0, Verdict: "improved"}}}}}},
+			has:   []string{"\n## Reviews that failed\n\n- Workflow review " + fmt.Sprint(three) + "\n  - raised for asked: 11 tasks, at most " + fmt.Sprint(one) + "\n  - raised for costly: 1 task, at most " + fmt.Sprint(two) + "\n  - asked afterwards: unchanged\n  - effect: `" + first + "` 2000000 to 1000000.5, unchanged; `" + second + "` 2 to 0, improved\n"},
+			lacks: []string{"not known"},
+		},
+		{
+			name: "when Escalate with a failed review without an effect then returns why",
+			due:  budget.Escalate{Failed: []budget.FailedReview{{Line: budget.StatLine{Outcomes: []budget.Outcome{{For: "costly", Verdict: "raised again"}}}}}},
+			has:  []string{"  - costly afterwards: raised again\n  - effect: not known, since fewer than 10 tasks were merged before it or after it\n"},
 		},
 		{
 			name:    "when Escalate with a task that asked then returns its questions of the records and no other section",
@@ -111,13 +122,13 @@ func TestEscalate(t *testing.T) {
 }
 
 func TestEscalateTitle(t *testing.T) {
-	source, failed := rand.Text(), mathrand.Int()
+	source := rand.Text()
 	tests := []struct {
 		name string
 		due  budget.Escalate
 		want string
 	}{
-		{name: "when Escalate with failed reviews then returns a title with their number", due: budget.Escalate{Failed: failed}, want: "Decide how to fix the workflow (failed reviews in a row: " + fmt.Sprint(failed) + ")"},
+		{name: "when Escalate with failed reviews then returns a title with their number", due: budget.Escalate{Failed: make([]budget.FailedReview, 4)}, want: "Decide how to fix the workflow (failed reviews in a row: 4)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

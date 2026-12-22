@@ -80,7 +80,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And an issue handing the workflow to a human is open
     And the next action names 1 question
 
-  @skip
   @sha:5a60a919ec4b
   Scenario: The issue handing the workflow to a human says what was recorded of the tasks
     Given settings allowing 0 failed workflow reviews
@@ -102,7 +101,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "5 times the usual tokens"
     And the issue handing the workflow to a human says "close this issue"
 
-  @skip
   @sha:cf704b120abf
   Scenario: The issue handing the workflow to a human says what was not recorded of a costly task
     Given settings allowing 0 failed workflow reviews
@@ -115,7 +113,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "not recorded"
     And the issue handing the workflow to a human says "todo.md"
 
-  @skip
   @sha:71844a9e6976
   Scenario: A long output of the cost check still hands the workflow to a human
     Given settings allowing 0 failed workflow reviews
@@ -126,7 +123,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "wait-for-human"
     And the issue handing the workflow to a human has at most 65536 characters
 
-  @skip
   @sha:4a5fb292cd16
   Scenario: More records of tasks than an issue holds leave whole tasks out
     Given settings allowing 0 failed workflow reviews
@@ -137,7 +133,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human has at most 65536 characters
     And the issue handing the workflow to a human says "Tasks left out here"
 
-  @skip
   @sha:f48ed4034666
   Scenario: A review is recorded with what it was raised for
     Given 11 merged tasks that asked a human
@@ -146,7 +141,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And the latest workflow review is recorded as raised for "asked" by 11 tasks against a limit of 10
 
-  @skip
   @sha:2d0282cf909f
   Scenario: A review raised for a costly task is recorded with it
     Given a cost check "cost" that finds the task "task-x" costly with "too slow"
@@ -155,7 +149,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And the latest workflow review is recorded as raised for "costly" by 1 task against a limit of 0
 
-  @skip
   @sha:414afe23182b
   Scenario: A review that improved what it was raised for has not failed
     Given "shampoo next" has said to review the workflow
@@ -166,7 +159,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the effect on "repairs" is "unchanged" from 0 to 0
     And 1 workflow review is recorded as judged, not failed
 
-  @skip
   @sha:e8b9afc0bd63
   Scenario: A review that changed nothing has failed, though no review follows it
     Given "shampoo next" has said to review the workflow
@@ -176,7 +168,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the effect on "questions" is "unchanged" from 1 to 1
     And 1 workflow review is recorded as judged, failed
 
-  @skip
   @sha:c6fa4ef54ade
   Scenario: Fewer than 10 tasks after a review tell no effect
     Given "shampoo next" has said to review the workflow
@@ -186,7 +177,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the next action tells no effect
     And 0 workflow reviews are recorded as judged
 
-  @skip
   @sha:a45d12499b73
   Scenario: A review is judged once
     Given "shampoo next" has said to review the workflow
@@ -196,7 +186,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the effect on "questions" is "improved" from 1 to 0
     And 1 workflow review is recorded as judged, not failed
 
-  @skip
   @sha:4fb753d6f396
   Scenario: The next review tells the effect of the one before it
     Given "shampoo next" has said to review the workflow
@@ -205,7 +194,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And the effect on "questions" is "unchanged" from 1 to 1
 
-  @skip
   @sha:e772ee454180
   Scenario: A review raised for something else does not make the one before it fail
     Given settings allowing 0 failed workflow reviews
@@ -216,7 +204,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "review-workflow"
     And 0 workflow reviews are recorded as judged
 
-  @skip
   @sha:97f1b1ec57ce
   Scenario: A review that improved what it was raised for lets the same be reviewed again
     Given settings allowing 0 failed workflow reviews
@@ -226,7 +213,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo next"
     Then the next action is "review-workflow"
 
-  @skip
   @sha:a6a4a0a2f8f1
   Scenario: A review raised again for a costly task has failed
     Given settings allowing 0 failed workflow reviews
@@ -239,7 +225,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "costly: 1 task, at most 0"
     And the issue handing the workflow to a human says "raised again"
 
-  @skip
   @sha:277e39309d7f
   Scenario: The issue handing the workflow to a human says the effect of each failed review
     Given settings allowing 0 failed workflow reviews
@@ -250,7 +235,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "asked: 11 tasks, at most 10"
     And the issue handing the workflow to a human says "`questions` 1 to 1, unchanged"
 
-  @skip
   @sha:5404fba6addb
   Scenario: A review recorded without what it was raised for is not judged
     Given settings allowing 0 failed workflow reviews
