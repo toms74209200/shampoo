@@ -1,6 +1,8 @@
 package budget
 
 import (
+	"time"
+
 	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
@@ -37,8 +39,27 @@ func Diverged(lines []Line, task string, limit Reviews) bool {
 	return last >= 0 && counts[last] > 0 && (len(counts) > limit.Max || last > 0 && counts[last] >= counts[last-1] && charges > limit.Attempts)
 }
 
-func Reviewed(ledger []byte, run, task string, findings review.Findings, limit Reviews) []Line {
-	lines := []Line{{Run: run, Task: task, Transition: "review", Outcome: rule.Pass}}
+func Reviewed(ledger []byte, run, task string, findings review.Findings, limit Reviews, now time.Time) []Line {
+	var asked Moment = Unknown{}
+	switch asking := ParseAsking(ParseLedger(ledger), task).(type) {
+	case Asked:
+		asked = At{Time: asking.At}
+	case Unasked:
+	}
+	recorded := ReviewRecorded{Took: Elapsed(asked, At{Time: now})}
+	for _, finding := range findings {
+		switch finding := finding.(type) {
+		case review.Must:
+			recorded.Found = append(recorded.Found, Found{ID: finding.ID, Severity: "must", Policy: finding.Policy, Repeats: finding.Repeats})
+		case review.Task:
+			recorded.Found = append(recorded.Found, Found{ID: finding.ID, Severity: "task"})
+		case review.Imo:
+			recorded.Found = append(recorded.Found, Found{ID: finding.ID, Severity: "imo"})
+		case review.Nit:
+			recorded.Found = append(recorded.Found, Found{ID: finding.ID, Severity: "nit"})
+		}
+	}
+	lines := []Line{{Run: run, Task: task, Transition: "review", Outcome: rule.Pass, Facts: Facts{recorded}}}
 	for _, finding := range findings {
 		switch finding := finding.(type) {
 		case review.Must:

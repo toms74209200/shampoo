@@ -32,6 +32,7 @@ type Observation struct {
 	Record       *Record
 	Convergence  budget.Convergence
 	PullRequest  *PullRequest
+	Created      budget.Moment
 	Now          time.Time
 	MaxWait      time.Duration
 }
@@ -45,6 +46,8 @@ type Record struct {
 
 type PullRequest struct {
 	State    string
+	Opened   budget.Moment
+	Merged   budget.Moment
 	Pushed   bool
 	Commits  []string
 	Latest   time.Time
@@ -59,6 +62,7 @@ type Run struct {
 	Conclusion string
 	URL        string
 	Created    time.Time
+	Updated    time.Time
 }
 
 //sumtype:decl
@@ -137,9 +141,17 @@ type Stalled struct {
 	MaxWait time.Duration
 }
 
-type Passed struct{ Branch string }
+type Passed struct {
+	Branch  string
+	Created budget.Moment
+	Opened  budget.Moment
+	CI      budget.Took
+}
 
-type Merged struct{ Branch string }
+type Merged struct {
+	Branch string
+	Times  budget.TaskMerged
+}
 
 func (Idle) state()              {}
 func (Blocked) state()           {}
@@ -283,7 +295,7 @@ func Parse(o Observation) Observed {
 	}
 	pr := o.PullRequest
 	if pr != nil && pr.State == "MERGED" {
-		return Settled{State: Merged{Branch: o.Branch}}
+		return Settled{State: Merged{Branch: o.Branch, Times: budget.TaskMerged{Lead: budget.Elapsed(o.Created, pr.Merged), PR: budget.Elapsed(pr.Opened, pr.Merged), CI: budget.Unknown{}}}}
 	}
 	if pr != nil && pr.State == "CLOSED" {
 		return Settled{State: Handed{Branch: o.Branch}}
@@ -366,7 +378,19 @@ func Parse(o Observation) Observed {
 	case len(running) > 0:
 		return Settled{State: Waiting{Branch: o.Branch, Workflows: running, Until: pr.Latest.Add(o.MaxWait)}}
 	}
-	return Passed{Branch: o.Branch}
+	var began, ended budget.Moment = budget.Unknown{}, budget.Unknown{}
+	for _, run := range pr.Runs {
+		if !slices.Contains(pr.Commits[max(0, len(pr.Commits)-1):], run.Commit) {
+			continue
+		}
+		if first, ok := began.(budget.At); !ok || run.Created.Before(first.Time) {
+			began = budget.At{Time: run.Created}
+		}
+		if last, ok := ended.(budget.At); !ok || run.Updated.After(last.Time) {
+			ended = budget.At{Time: run.Updated}
+		}
+	}
+	return Passed{Branch: o.Branch, Created: o.Created, Opened: pr.Opened, CI: budget.Elapsed(began, ended)}
 }
 
 func Converged(branch string, findings review.Findings, c budget.Convergence) (State, rule.Outcome) {
