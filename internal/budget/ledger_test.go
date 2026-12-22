@@ -97,6 +97,7 @@ func TestOverruns(t *testing.T) {
 		{name: "when Overruns with a run judged by several rules then returns one", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: target, Millis: 20}, {Run: "a", Check: target, Millis: 20}}, want: 1},
 		{name: "when Overruns with a run at the limit then returns zero", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: target, Millis: 10}}, want: 0},
 		{name: "when Overruns with another check over the limit then returns zero", limit: 10, runs: 2, lines: []Line{{Run: "a", Check: other, Millis: 20}}, want: 0},
+		{name: "when Overruns with a skipped check after a run over the limit then returns the run", limit: 10, runs: 1, lines: []Line{{Run: "a", Check: target, Millis: 20}, {Run: "b", Check: target, Skipped: true}}, want: 1},
 		{name: "when Overruns with runs at different transitions then returns their count", limit: 10, runs: 2, lines: []Line{{Run: "a", Transition: "edit", Check: target, Millis: 20}, {Run: "b", Transition: "task", Check: target, Millis: 20}}, want: 2},
 	}
 	for _, tt := range tests {
@@ -177,6 +178,33 @@ func TestCompact(t *testing.T) {
 				{Run: "4", Rule: "lint", Check: "lint", Outcome: rule.Outcome("task-failure"), Millis: 1},
 			},
 				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"lint": 1}, Findings: map[string]int{}, Millis: map[string]int64{"lint": 12}, Repairs: 1}}},
+		},
+		{
+			name: "when Compact with skipped lines after the runs of a merged task then returns the latest runs kept beside the latest skipped lines",
+			lines: []Line{
+				{Run: "1", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 5},
+				{Run: "2", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
+				{Run: "3", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("task-failure"), Skipped: true},
+				{Run: "4", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("task-failure"), Skipped: true},
+			},
+			window: 1,
+			want: Compaction{Kept: []Line{
+				{Run: "2", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
+				{Run: "4", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("task-failure"), Skipped: true},
+			},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 4}, Violations: map[string]int{"scenarios": 2}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 12}}}},
+		},
+		{
+			name: "when Compact with a skipped line before the runs in the window then returns the runs without it",
+			lines: []Line{
+				{Run: "1", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("task-failure"), Skipped: true},
+				{Run: "2", Task: merged, Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
+			},
+			window: 1,
+			want: Compaction{Kept: []Line{
+				{Run: "2", Transition: "edit", Rule: "scenarios", Check: "acceptance", Outcome: rule.Outcome("pass"), Millis: 7},
+			},
+				Summaries: []Summary{{Task: merged, Attempts: map[string]int{"edit": 2}, Violations: map[string]int{"scenarios": 1}, Findings: map[string]int{}, Millis: map[string]int64{"acceptance": 7}}}},
 		},
 		{
 			name: "when Compact with findings of a merged task then returns its findings by policy keeping them apart from rules in the window",
