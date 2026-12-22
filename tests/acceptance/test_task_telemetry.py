@@ -172,3 +172,25 @@ def then_counts(workspace, task, field, counts):
 def then_costly(run_result, task):
     got = [costly["task"] for costly in next_action(run_result).get("costly", [])]
     assert got == [task], f"got costly {got!r}"
+
+
+def ledger(workspace: Path) -> Path:
+    return workspace / ".git" / "shampoo" / "ledger.jsonl"
+
+
+@given("the ledger is as it was left", target_fixture="ledger_left")
+def given_ledger_left(workspace):
+    left = ledger(workspace).stat()
+    return left.st_ino, left.st_mtime_ns
+
+
+@then("the ledger has not been written")
+def then_ledger_not_written(workspace, ledger_left):
+    got = ledger(workspace).stat()
+    assert (got.st_ino, got.st_mtime_ns) == ledger_left, "the ledger was written"
+
+
+@then("there is no ledger")
+def then_no_ledger(workspace):
+    got = [path.name for path in ledger(workspace).parent.glob("ledger.jsonl*")]
+    assert got == [], f"got {got!r}"
