@@ -164,7 +164,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo guard task"
     Then the record of the task "fix-policies" has the kind "workflow"
 
-  @skip
   @sha:105edc924219
   Scenario: The branch of a workflow review that asked before its first guard is recorded as one
     Given a check "lint" that exits 0
@@ -177,7 +176,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     When I run "shampoo guard task"
     Then the record of the task "fix-policies" has the kind "workflow"
 
-  @skip
   @sha:28c5a28604e2
   Scenario: A branch opened before a workflow review has no kind
     Given a check "lint" that exits 0

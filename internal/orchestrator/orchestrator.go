@@ -247,7 +247,15 @@ func Next(dir string) (next.Action, error) {
 			if err := files.Update(statsPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
 				return nil, err
 			}
-			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return []byte("workflow"), nil }); err != nil {
+			branches, err := repo.Branches()
+			if err != nil {
+				return nil, err
+			}
+			announced, err := json.Marshal(budget.Announced{Kind: "workflow", Known: branches})
+			if err != nil {
+				return nil, err
+			}
+			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return announced, nil }); err != nil {
 				return nil, err
 			}
 			return next.ReviewingWorkflow(s), nil

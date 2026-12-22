@@ -1,16 +1,29 @@
 package budget
 
-import "slices"
+import (
+	"encoding/json"
+	"slices"
+)
 
-type Opening struct {
-	Pending []byte
-	Lines   []Line
+type Announced struct {
+	Kind  string   `json:"kind"`
+	Known []string `json:"known"`
 }
 
-func Open(pending []byte, lines []Line, branch, defaultBranch string) Opening {
-	known := slices.ContainsFunc(lines, func(line Line) bool { return line.Task == branch })
-	if len(pending) == 0 || slices.Contains([]string{defaultBranch, "HEAD"}, branch) || known {
-		return Opening{Pending: pending}
+//sumtype:decl
+type Opening interface{ opening() }
+
+type Opened struct{ Line Line }
+
+type Unopened struct{}
+
+func (Opened) opening()   {}
+func (Unopened) opening() {}
+
+func Open(announced []byte, branch string) Opening {
+	var review Announced
+	if err := json.Unmarshal(announced, &review); err != nil || slices.Contains(append(review.Known, "HEAD"), branch) {
+		return Unopened{}
 	}
-	return Opening{Lines: []Line{{Task: branch, Transition: "open", Kind: string(pending)}}}
+	return Opened{Line: Line{Task: branch, Transition: "open", Kind: review.Kind}}
 }
