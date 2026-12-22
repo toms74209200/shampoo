@@ -177,6 +177,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the record of the task "fix-policies" has the kind "workflow"
 
   @skip
+  @sha:faf456ad1dec
   Scenario: Only the first branch opened for a workflow review is recorded as one
     Given a check "lint" that exits 0
     And a rule guarding task with check "lint"
