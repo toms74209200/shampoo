@@ -4,6 +4,7 @@ Feature: Help and version
   build carries its tag as its version; any other build prints `dev`.
 
   @skip
+  @sha:232bd8eb2325
   Scenario Outline: Help is printed for each of its spellings
     When I run "shampoo <argument>"
     Then the exit code is 0
