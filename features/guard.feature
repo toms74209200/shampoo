@@ -265,6 +265,125 @@ Feature: Guard a transition
     Then the exit code is 0
     And the check "lint" has run once
 
+  @sha:7be0b628e041
+  Scenario Outline: A change to a file whose changes git is told to pass over is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And "README.md" is marked "<mark>" in the index
+    And a changed file "README.md"
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+    Examples:
+      | mark             |
+      | assume-unchanged |
+      | skip-worktree    |
+
+  @sha:bf8a01a2896b
+  Scenario: The deletion of a file assumed unchanged is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And "README.md" is marked "assume-unchanged" in the index
+    And "README.md" is deleted
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @sha:36c2810d2c99
+  Scenario: A file left out of a sparse checkout is not a change
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "docs/guide.md" with check "lint"
+    And a changed file "docs/guide.md"
+    And the changes are committed
+    And a sparse checkout without "docs"
+    And a changed file "main.go"
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has not run
+
+  @sha:cf96b4dc268f
+  Scenario: A file written outside a sparse checkout is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "docs/new.md" with check "lint"
+    And a changed file "docs/guide.md"
+    And the changes are committed
+    And a sparse checkout without "docs"
+    And a changed file "docs/new.md"
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @sha:e33a43fc1e93
+  Scenario: A file rewritten at the same size in the second it was staged is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And "README.md" is rewritten at the same size in the second it was staged
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @sha:a9df2ec3f5f3
+  Scenario: A temporary directory inside the worktree adds nothing to the change
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "tmp/**" with check "lint"
+    And the temporary directory is "tmp" in the worktree
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has not run
+
+  @sha:737e5865bb3b
+  Scenario: A guard leaves the user's index as it was
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And "README.md" is marked "assume-unchanged" in the index
+    And a changed file "README.md"
+    And the index is noted
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the index is as noted
+
+  @sha:a7594775eb0d
+  Scenario: A guard leaves a split index as it was
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And a split index
+    And a changed file "README.md"
+    And the index is noted
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the index is as noted
+
+  @sha:7d83fc570357
+  Scenario: A file in a merge conflict is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And "README.md" is in a merge conflict
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @sha:c95da2435df7
+  Scenario: A change to a skip-worktree file git is told to expect is checked
+    Given a check "lint" that records that it ran
+    And a rule guarding task for paths "README.md" with check "lint"
+    And the git setting "sparse.expectFilesOutsideOfPatterns" is "true"
+    And "README.md" is marked "skip-worktree" in the index
+    And a changed file "README.md"
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the check "lint" has run once
+
+  @sha:af62c9ab1b68
+  Scenario: A guard leaves the index of a submodule as it was
+    Given a check "lint" that exits 0
+    And a rule guarding task with check "lint"
+    And a submodule "module" with a file touched since it was checked out
+    And the index is noted
+    When I run "shampoo guard task"
+    Then the exit code is 0
+    And the index is as noted
+
   @sha:c27c283b5dce
   Scenario: A violation answers a hook in JSON that sends the agent back
     Given a check "lint" that prints "found TODO" and exits 1

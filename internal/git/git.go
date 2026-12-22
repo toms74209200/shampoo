@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,7 +34,7 @@ func Open(dir string) (Repository, error) {
 }
 
 func (r Repository) Snapshot() (tree string, err error) {
-	dir, err := os.MkdirTemp("", "shampoo-index-")
+	dir, err := os.MkdirTemp(r.GitDir, "shampoo-index-")
 	if err != nil {
 		return "", err
 	}
@@ -52,14 +53,31 @@ func (r Repository) Snapshot() (tree string, err error) {
 			return "", err
 		}
 	}
-	env := append(os.Environ(), "GIT_INDEX_FILE="+index)
-	add := exec.Command("git", "add", "--all")
+	env := append(os.Environ(), "GIT_INDEX_FILE="+index, "GIT_OPTIONAL_LOCKS=0")
+	config := []string{"-c", "core.splitIndex=false", "-c", "core.sparseCheckout=true", "-c", "sparse.expectFilesOutsideOfPatterns=false"}
+	list := exec.Command("git", append(config, "ls-files", "-z", "--deleted")...)
+	list.Dir = r.Root
+	list.Env = env
+	var reason bytes.Buffer
+	list.Stderr = &reason
+	deleted, err := list.Output()
+	if err != nil {
+		return "", fmt.Errorf("git ls-files: %w: %s", err, &reason)
+	}
+	refresh := exec.Command("git", append(config, "update-index", "-q", "--unmerged", "--really-refresh", "--force-remove", "-z", "--stdin")...)
+	refresh.Dir = r.Root
+	refresh.Env = env
+	refresh.Stdin = bytes.NewReader(deleted)
+	if out, err := refresh.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("git update-index: %w: %s", err, out)
+	}
+	add := exec.Command("git", append(config, "add", "--all", "--sparse")...)
 	add.Dir = r.Root
 	add.Env = env
 	if out, err := add.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git add: %w: %s", err, out)
 	}
-	write := exec.Command("git", "write-tree")
+	write := exec.Command("git", append(config, "write-tree")...)
 	write.Dir = r.Root
 	write.Env = env
 	out, err := write.Output()
