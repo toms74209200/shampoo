@@ -84,8 +84,8 @@ func knownFields(d draft) []string {
 }
 
 func boundedText(d draft) []string {
-	if size := len(d.question.Title + d.question.Background + d.question.Decision + d.question.Alternatives + d.question.Tradeoffs + strings.Join(d.question.References, "")); size > maxAsked {
-		return []string{fmt.Sprintf("the fields have %d bytes together, more than %d", size, maxAsked)}
+	if size := len(Ask(d.question, Work{}).Body); size > maxAsked {
+		return []string{fmt.Sprintf("the question takes %d bytes of an issue, more than %d", size, maxAsked)}
 	}
 	return nil
 }

@@ -75,7 +75,6 @@ Feature: Ask a human
     And stderr contains "72"
     And no issue is open
 
-  @skip
   @sha:d91db346d643
   Scenario: A question too long for an issue is a workflow failure
     When I run "shampoo ask" with a question of 20000 references
@@ -83,7 +82,6 @@ Feature: Ask a human
     And stderr contains "bytes of an issue"
     And no issue is open
 
-  @skip
   @sha:04e0081b051c
   Scenario: Long paths of the changed files still open the issue
     Given 20 changed files with paths of 3500 characters

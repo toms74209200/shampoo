@@ -145,14 +145,18 @@ func TestBoundedText(t *testing.T) {
 		texts      string
 		want       []string
 	}{
-		{name: "when boundedText with one reference and as many bytes as allowed then returns no problem", references: []string{"r"}, texts: strings.Repeat("b", 39999), want: nil},
-		{name: "when boundedText with one reference and one byte more than allowed then returns the problem", references: []string{"r"}, texts: strings.Repeat("b", 40000), want: []string{"the fields have 40001 bytes together, more than 40000"}},
+		{name: "when boundedText with one reference and as many bytes as allowed then returns no problem", references: []string{"r"}, texts: strings.Repeat("b", 39703), want: nil},
+		{name: "when boundedText with one reference and one byte more than allowed then returns the problem", references: []string{"r"}, texts: strings.Repeat("b", 39704), want: []string{"the question takes 40001 bytes of an issue, more than 40000"}},
+		{name: "when boundedText with many references and as many bytes as allowed then returns no problem", references: make([]string, 10000), texts: strings.Repeat("b", 9707), want: nil},
+		{name: "when boundedText with many references and one byte more than allowed then returns the problem", references: make([]string, 10000), texts: strings.Repeat("b", 9708), want: []string{"the question takes 40001 bytes of an issue, more than 40000"}},
+		{name: "when boundedText with a reference of two lines and as many bytes as allowed then returns no problem", references: []string{"a\nb"}, texts: strings.Repeat("b", 39699), want: nil},
+		{name: "when boundedText with a reference of two lines and one byte more than allowed then returns the problem", references: []string{"a\nb"}, texts: strings.Repeat("b", 39700), want: []string{"the question takes 40001 bytes of an issue, more than 40000"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			property := func(other Question) bool {
 				other.References = tt.references
-				other.Background = tt.texts[len(other.Title+other.Decision+other.Alternatives+other.Tradeoffs):]
+				other.Background = tt.texts[len(other.Decision+other.Alternatives+other.Tradeoffs):]
 
 				return reflect.DeepEqual(boundedText(draft{question: other}), tt.want)
 			}
