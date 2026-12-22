@@ -114,6 +114,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human has at most 65536 characters
 
   @skip
+  @sha:eddf092cb8a9
   Scenario: More records of tasks than an issue holds leave whole tasks out
     Given settings allowing 0 failed workflow reviews
     And "shampoo next" has said to review the workflow

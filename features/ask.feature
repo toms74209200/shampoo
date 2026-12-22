@@ -76,6 +76,7 @@ Feature: Ask a human
     And no issue is open
 
   @skip
+  @sha:d91db346d643
   Scenario: A question too long for an issue is a workflow failure
     When I run "shampoo ask" with a question of 20000 references
     Then the exit code is 2
@@ -83,6 +84,7 @@ Feature: Ask a human
     And no issue is open
 
   @skip
+  @sha:04e0081b051c
   Scenario: Long paths of the changed files still open the issue
     Given 20 changed files with paths of 3500 characters
     When I run "shampoo ask" with a question
