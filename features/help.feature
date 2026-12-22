@@ -3,7 +3,6 @@ Feature: Help and version
   prints the version of the build, each to stdout with exit 0. A release
   build carries its tag as its version; any other build prints `dev`.
 
-  @skip
   @sha:232bd8eb2325
   Scenario Outline: Help is printed for each of its spellings
     When I run "shampoo <argument>"

@@ -72,7 +72,6 @@ Feature: Say what to do next
     Then the next action is "hand-to-human"
     And the next action has "branch" "task-a"
 
-  @skip
   @sha:cfd7c813cf49
   Scenario: A wait whose first action is not wait ends at once
     Given a task source "todo.md"
@@ -88,7 +87,6 @@ Feature: Say what to do next
     And stdout is what "shampoo next" prints
     And stderr is empty
 
-  @skip
   @sha:edbad8794cc9
   Scenario: A wait does not wait for a task handed to a human
     Given a task source "todo.md"
@@ -103,7 +101,6 @@ Feature: Say what to do next
     And the next action is "hand-to-human"
     And stderr is empty
 
-  @skip
   @sha:b501b0a9b5ac
   Scenario Outline: A malformed timeout is a usage error
     Given a task source "todo.md"

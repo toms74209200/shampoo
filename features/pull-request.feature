@@ -154,7 +154,6 @@ Feature: Follow a pull request to its merge
     Then the exit code is 2
     And the pull request is not merged
 
-  @skip
   @sha:af19683f8261
   Scenario: A wait ends in the merge once the expected workflow passes
     Given a workflow "go" on pull requests to paths "**.go"
@@ -170,7 +169,6 @@ Feature: Follow a pull request to its merge
     And the pull request is merged with "--merge"
     And stderr has 2 lines, each naming "go"
 
-  @skip
   @sha:e4479b4f6df6
   Scenario: A wait ends in the fix once the expected workflow fails
     Given a workflow "go" on pull requests to paths "**.go"
@@ -186,7 +184,6 @@ Feature: Follow a pull request to its merge
     And the pull request is not merged
     And stderr has 2 lines, each naming "go"
 
-  @skip
   @sha:0a64ab9fe7f3
   Scenario: The intervals of a wait grow to their cap
     Given a workflow "go" on pull requests to paths "**.go"
@@ -207,7 +204,6 @@ Feature: Follow a pull request to its merge
       | 6     | 5m       | 10m     |
       | 7     | 5m       | 10m     |
 
-  @skip
   @sha:d364517e0ad0
   Scenario: A wait that outlasts its timeout prints the last wait
     Given a workflow "go" on pull requests to paths "**.go"
@@ -224,7 +220,6 @@ Feature: Follow a pull request to its merge
     And stderr has 1 lines, each naming "go"
     And the pull request is not merged
 
-  @skip
   @sha:b6a5e7ccb969
   Scenario: A wait that reaches the longest wait for checks is a workflow failure
     Given settings waiting at most 1 minutes for checks
@@ -240,7 +235,6 @@ Feature: Follow a pull request to its merge
     And stderr contains "max-wait-minutes"
     And the pull request is not merged
 
-  @skip
   @sha:a0c2b9f4e5b3
   Scenario: A check that fails ends the wait with its failure
     Given a workflow "go" on pull requests to paths "**.go"
@@ -256,7 +250,6 @@ Feature: Follow a pull request to its merge
     And stderr contains "HTTP 502"
     And stderr has 2 lines saying when it checks again
 
-  @skip
   @sha:a5d169993270
   Scenario Outline: A scale of the intervals that is not a positive number is a workflow failure
     Given a workflow "go" on pull requests to paths "**.go"

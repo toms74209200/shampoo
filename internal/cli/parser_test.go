@@ -5,7 +5,9 @@ package cli
 import (
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/toms74209200/shampoo/internal/next"
 	"github.com/toms74209200/shampoo/internal/review"
 	"github.com/toms74209200/shampoo/internal/rule"
 )
@@ -20,6 +22,18 @@ func TestParse(t *testing.T) {
 		{name: "when Parse with guard and edit then returns guarding edit", args: []string{"guard", "edit"}, want: Guard{Transition: rule.Transition("edit")}},
 		{name: "when Parse with guard and task then returns guarding task", args: []string{"guard", "task"}, want: Guard{Transition: rule.Transition("task")}},
 		{name: "when Parse with next then returns next", args: []string{"next"}, want: Next{}},
+		{name: "when Parse with next and wait then returns waiting without a limit", args: []string{"next", "--wait"}, want: NextWait{Limit: next.Unlimited{}}},
+		{name: "when Parse with next, wait and a timeout then returns waiting within it", args: []string{"next", "--wait", "--timeout", "1h30m"}, want: NextWait{Limit: next.Within{Timeout: 90 * time.Minute}}},
+		{name: "when Parse with next and a timeout before wait then returns waiting within it", args: []string{"next", "--timeout=30m", "--wait"}, want: NextWait{Limit: next.Within{Timeout: 30 * time.Minute}}},
+		{name: "when Parse with next, wait and the shortest timeout then returns waiting within it", args: []string{"next", "--wait", "--timeout", "1ns"}, want: NextWait{Limit: next.Within{Timeout: time.Nanosecond}}},
+		{name: "when Parse with next, wait and a timeout that is not a duration then returns an error", args: []string{"next", "--wait", "--timeout", "soon"}, wantErr: true},
+		{name: "when Parse with next, wait and a timeout without a unit then returns an error", args: []string{"next", "--wait", "--timeout", "10"}, wantErr: true},
+		{name: "when Parse with next, wait and an empty timeout then returns an error", args: []string{"next", "--wait", "--timeout", ""}, wantErr: true},
+		{name: "when Parse with next, wait and a timeout of zero then returns an error", args: []string{"next", "--wait", "--timeout", "0s"}, wantErr: true},
+		{name: "when Parse with next, wait and a negative timeout then returns an error", args: []string{"next", "--wait", "--timeout", "-1m"}, wantErr: true},
+		{name: "when Parse with next, wait and a timeout without a value then returns an error", args: []string{"next", "--wait", "--timeout"}, wantErr: true},
+		{name: "when Parse with next and a timeout without wait then returns an error", args: []string{"next", "--timeout", "1m"}, wantErr: true},
+		{name: "when Parse with next, wait and an extra argument then returns an error", args: []string{"next", "--wait", "now"}, wantErr: true},
 		{name: "when Parse with review then returns review", args: []string{"review"}, want: Review{}},
 		{name: "when Parse with review, resolve, an id and accepted then returns resolving the finding", args: []string{"review", "--resolve", "2", "accepted"}, want: Resolve{ID: 2, Resolution: review.Resolution("accepted")}},
 		{name: "when Parse with review, resolve, an id and declined then returns resolving the finding", args: []string{"review", "--resolve", "1", "declined"}, want: Resolve{ID: 1, Resolution: review.Resolution("declined")}},
