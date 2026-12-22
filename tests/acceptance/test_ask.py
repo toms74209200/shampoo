@@ -53,6 +53,11 @@ def when_asking_long_title(workspace, shampoo_binary, fake_bin, run_result, coun
     ask(workspace, shampoo_binary, fake_bin, run_result, question(title="t" * count))
 
 
+@when(parsers.parse('I run "shampoo ask" with a question of {count:d} references'))
+def when_asking_references(workspace, shampoo_binary, fake_bin, run_result, count):
+    ask(workspace, shampoo_binary, fake_bin, run_result, question(references=["r"] * count))
+
+
 @given('"shampoo ask" has asked a question')
 def given_asked(workspace, shampoo_binary, fake_bin):
     result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo ask", stdin=json.dumps(question()))
@@ -65,6 +70,14 @@ def given_asked(workspace, shampoo_binary, fake_bin):
 def given_changed_files(workspace, count):
     for i in range(count):
         (workspace / f"changed-{i:02}.txt").write_text(f"{i}\n")
+
+
+@given(parsers.parse("{count:d} changed files with paths of {length:d} characters"))
+def given_long_paths(workspace, count, length):
+    parent = "/".join(["d" * 200] * (length // 201))
+    (workspace / parent).mkdir(parents=True)
+    for i in range(count):
+        (workspace / parent / f"{i:02}".ljust(length - len(parent) - 1, "f")).write_text(f"{i}\n")
 
 
 @given("the default branch is checked out")
@@ -113,6 +126,12 @@ def then_issue_recorded(workspace, gh_state, task):
 def then_issue_says(gh_state, text):
     body = issues(gh_state)[0]["body"]
     assert text in body, f"body={body!r}"
+
+
+@then(parsers.parse("the issue has at most {count:d} characters"))
+def then_issue_length(gh_state, count):
+    body = issues(gh_state)[0]["body"]
+    assert 0 < len(body) <= count, f"got {len(body)} characters"
 
 
 @then("no issue is open")

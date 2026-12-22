@@ -75,6 +75,21 @@ Feature: Ask a human
     And stderr contains "72"
     And no issue is open
 
+  @skip
+  Scenario: A question too long for an issue is a workflow failure
+    When I run "shampoo ask" with a question of 20000 references
+    Then the exit code is 2
+    And stderr contains "bytes of an issue"
+    And no issue is open
+
+  @skip
+  Scenario: Long paths of the changed files still open the issue
+    Given 20 changed files with paths of 3500 characters
+    When I run "shampoo ask" with a question
+    Then the exit code is 0
+    And the issue has at most 65536 characters
+    And the issue says "more"
+
   @sha:8da7e451ef1e
   Scenario: A question is counted for its task
     Given a check "lint" that exits 0

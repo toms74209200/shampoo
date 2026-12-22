@@ -188,6 +188,12 @@ def given_repairing_task(workspace, task, repairs, violations, rule, findings, p
     add_recorded_task(workspace, task, repairs=repairs, violations={rule: violations}, findings={policy: findings})
 
 
+@given(parsers.parse("{count:d} merged tasks with {repairs:d} repairs and violations of {rules:d} rules each"))
+def given_tasks_violating(workspace, count, repairs, rules):
+    for _ in range(count):
+        add_recorded_task(workspace, new_id(), repairs=repairs, violations={f"{new_id()}-{i}".ljust(50, "x"): 1 for i in range(rules)})
+
+
 def last_task(task: str) -> str:
     return f"tail -n 1 <records> | grep -q {shlex.quote(json.dumps({'task': task})[1:-1])}"
 

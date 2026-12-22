@@ -84,6 +84,9 @@ elif args[:2] == ["issue", "create"]:
     url = "https://github.example/issues/" + str(len(issues) + 1)
     value = lambda flag: args[args.index(flag) + 1]
     labels = [value("--label")] if "--label" in args else []
+    if len(value("--body")) > 65536:
+        print("GraphQL: Body is too long (maximum is 65536 characters) (createIssue)", file=sys.stderr)
+        sys.exit(1)
     issues.append({{"url": url, "labels": labels, "state": "OPEN", "title": value("--title"), "body": value("--body")}})
     (state / "issues.json").write_text(json.dumps(issues))
     print(url)

@@ -113,6 +113,16 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "wait-for-human"
     And the issue handing the workflow to a human has at most 65536 characters
 
+  @skip
+  Scenario: More records of tasks than an issue holds leave whole tasks out
+    Given settings allowing 0 failed workflow reviews
+    And "shampoo next" has said to review the workflow
+    And 20 merged tasks with 3 repairs and violations of 100 rules each
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human has at most 65536 characters
+    And the issue handing the workflow to a human says "Tasks left out here"
+
   @sha:adece96e9e44
   Scenario: An open issue handing the workflow to a human takes no new task
     Given an issue handing the workflow to a human is open
