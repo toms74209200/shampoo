@@ -40,7 +40,7 @@ func TestEscalate(t *testing.T) {
 		{
 			name: "when Escalate with a failed review without an effect then returns why",
 			due:  budget.Escalate{Failed: []budget.FailedReview{{Line: budget.StatLine{Outcomes: []budget.Outcome{{For: "costly", Verdict: "raised again"}}}}}},
-			has:  []string{"  - costly afterwards: raised again\n  - effect: not known, since fewer than 10 tasks were merged before it or after it\n"},
+			has:  []string{"  - costly afterwards: raised again\n  - effect: not known, since fewer than 10 tasks were merged before it or after it with no other review between\n"},
 		},
 		{
 			name:    "when Escalate with a task that asked then returns its questions of the records and no other section",

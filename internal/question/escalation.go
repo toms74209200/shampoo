@@ -54,7 +54,7 @@ Then close this issue: the work goes on, and the tasks are counted afresh.
 			compared = append(compared, fmt.Sprintf("`%s` %s to %s, %s", c.Measure, strconv.FormatFloat(c.Before, 'f', -1, 64), strconv.FormatFloat(c.After, 'f', -1, 64), c.Verdict))
 		}
 		if len(compared) == 0 {
-			compared = []string{"not known, since fewer than 10 tasks were merged before it or after it"}
+			compared = []string{"not known, since fewer than 10 tasks were merged before it or after it with no other review between"}
 		}
 		failed = append(failed, entry+"  - effect: "+strings.Join(compared, "; ")+"\n")
 	}

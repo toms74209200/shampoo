@@ -198,7 +198,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the next action tells no effect
     And 0 workflow reviews are recorded as judged
 
-  @skip
   @sha:497d85b3d714
   Scenario: The tasks before another review tell no effect of the latest
     Given a cost check "cost" that finds the task "task-x" costly with "too slow"
@@ -211,7 +210,6 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the next action tells no effect
     And 0 workflow reviews are recorded as judged
 
-  @skip
   @sha:8582901e166f
   Scenario: A review raised again after another in between has failed
     Given settings allowing 0 failed workflow reviews

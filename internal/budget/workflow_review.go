@@ -184,29 +184,34 @@ type Standing struct {
 }
 
 func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
-	number := 0
+	number, merged := 0, 0
 	var reviews []Raising
 	settled := map[int]Conclusion{}
-	var since, compared []MergedTask
+	between := [][]MergedTask{nil}
+	var since []MergedTask
 	var judged []Costly
 	for _, stat := range stats {
 		switch stat := stat.(type) {
 		case WorkflowReviewed:
 			number++
-			reviews = append(reviews, Raising{Number: number, At: len(compared), Raised: stat.Raised})
+			reviews = append(reviews, Raising{Number: number, At: merged, Between: len(between), Raised: stat.Raised})
+			between = append(between, nil)
 			since, judged = nil, nil
 		case WorkflowReviewedUnexplained:
 			number++
+			between = append(between, nil)
 			since, judged = nil, nil
 		case ReviewJudged:
 			settled[stat.Of] = stat.Conclusion
 		case HumanReviewed:
+			between = append(between, nil)
 			reviews, since, judged = nil, nil, nil
 		case MergedTask:
 			since = append(since, stat)
 			switch stat.Comparability.(type) {
 			case Comparable:
-				compared = append(compared, stat)
+				merged++
+				between[len(between)-1] = append(between[len(between)-1], stat)
 			case Incomparable:
 			}
 		case CostJudged:
@@ -256,13 +261,16 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
 	window := max(limits.Tasks, enough)
 	var failed []FailedReview
 	var lines []StatLine
-	var effect []Comparison
-	raisings := append(slices.Clone(reviews), Raising{At: len(compared), Raised: review.Raised})
+	effects := [][]Comparison{nil}
+	for i, after := range between[1:] {
+		before := between[i]
+		effects = append(effects, Effect(before[max(0, len(before)-window):], after))
+	}
+	raisings := append(slices.Clone(reviews), Raising{At: merged, Raised: review.Raised})
 	for i, past := range reviews {
-		effect = Effect(compared[max(0, past.At-window):past.At], compared[past.At:])
 		conclusion, recorded := settled[past.Number]
 		if !recorded {
-			conclusion = Conclude(past, effect, raisings[i+1:], window)
+			conclusion = Conclude(past, effects[past.Between], raisings[i+1:], window)
 			lines = append(lines, conclusion.Lines()...)
 		}
 		switch conclusion := conclusion.(type) {
@@ -283,7 +291,7 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
 	case len(failed) > limits.MaxFailedAttempts:
 		due = Escalate{Failed: failed, Raised: review.Raised, Limits: limits, Merged: len(recent), Asked: asked, Repaired: repaired, Costly: costly}
 	}
-	return Standing{Due: due, Judged: lines, Effect: effect}
+	return Standing{Due: due, Judged: lines, Effect: effects[len(effects)-1]}
 }
 
 type Costing struct {

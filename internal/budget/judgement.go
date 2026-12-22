@@ -8,9 +8,10 @@ type Outcome struct {
 }
 
 type Raising struct {
-	Number int
-	At     int
-	Raised []Raise
+	Number  int
+	At      int
+	Between int
+	Raised  []Raise
 }
 
 //sumtype:decl
