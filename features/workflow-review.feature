@@ -9,7 +9,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
   A review is recorded with what it was raised for: the tasks that asked,
   that repaired or that were costly, whichever exceeded their limit. Its
   effect compares each measure of the merged tasks before it with the first
-  10 merged after it. A review has failed when it did not improve what it
+  10 merged after it, those that no other review lies between. A review has failed when it did not improve what it
   was raised for. Where there is no effect to tell, since fewer than 10
   tasks were merged before or after it, or since shampoo has no measure of
   what a cost check weighs, it has failed when a review is raised for the
@@ -197,6 +197,31 @@ Feature: Review the workflow when tasks ask a human or repair too often
     Then the next action is "take-task"
     And the next action tells no effect
     And 0 workflow reviews are recorded as judged
+
+  @skip
+  Scenario: The tasks before another review tell no effect of the latest
+    Given a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    And "shampoo next" has run
+    And 10 merged tasks that did not
+    When I run "shampoo next"
+    Then the next action is "take-task"
+    And the next action tells no effect
+    And 0 workflow reviews are recorded as judged
+
+  @skip
+  Scenario: A review raised again after another in between has failed
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    And "shampoo next" has run
+    And 11 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And 1 workflow review is recorded as judged, failed
+    And the issue handing the workflow to a human says "asked afterwards: raised again"
 
   @sha:a45d12499b73
   Scenario: A review is judged once
