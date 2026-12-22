@@ -120,8 +120,21 @@ func settle(dir string) (next.State, error) {
 			Path string `json:"path"`
 		} `json:"files"`
 	}
-	view, err := gh("pr", "view", branch, "--json", "number,state,baseRefName,commits,files")
-	if err == nil {
+	listed, err := gh("pr", "list", "--head", branch, "--state", "all", "--limit", "100", "--json", "number,state,isCrossRepository")
+	if err != nil {
+		return nil, fmt.Errorf("next: %w", err)
+	}
+	found, err := next.FindPullRequest(listed)
+	if err != nil {
+		return nil, fmt.Errorf("next: gh pr list: %w", err)
+	}
+	switch p := found.(type) {
+	case next.Unopened:
+	case next.Opened:
+		view, err := gh("pr", "view", strconv.Itoa(p.Number), "--json", "number,state,baseRefName,commits,files")
+		if err != nil {
+			return nil, fmt.Errorf("next: %w", err)
+		}
 		if err := json.Unmarshal(view, &pr); err != nil {
 			return nil, fmt.Errorf("next: gh pr view: %w", err)
 		}
