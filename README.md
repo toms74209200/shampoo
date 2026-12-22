@@ -53,7 +53,13 @@ shampoo is a CLI that governs the loop. It keeps the workflow disciplined and im
 curl -fsSL https://raw.githubusercontent.com/toms74209200/shampoo/master/install.sh | bash
 ```
 
-This installs the binary to `~/.local/bin/shampoo` and the skills from the same release to `~/.claude/skills/` (set `INSTALL_DIR` and `SKILLS_DIR` to change the directories, such as for an agent that reads its skills elsewhere). It overwrites only the skills shampoo installs. Make sure `shampoo` is on your `PATH`.
+This installs the binary to `~/.local/bin/shampoo` and the skills from the same release to `~/.claude/skills/`. It overwrites only the skills shampoo installs. Make sure `shampoo` is on your `PATH`.
+
+To change the directories, such as for an agent that reads its skills elsewhere, set `INSTALL_DIR` or `SKILLS_DIR` for `bash`, not for `curl`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/toms74209200/shampoo/master/install.sh | SKILLS_DIR=~/.agents/skills bash
+```
 
 To build the binary from source instead, run `go install github.com/toms74209200/shampoo@latest`; the skills are under [`skills/`](skills/).
 
