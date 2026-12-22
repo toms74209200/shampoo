@@ -77,7 +77,7 @@ func settle(dir string) (next.State, error) {
 		return nil, err
 	}
 	merged := budget.ParseStats(stats)
-	state.Due, state.Costs = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
+	state.Standing, state.Costs = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
 	state.Policies, err = Policies(repo.Root)
 	if err != nil {
 		return nil, err
@@ -252,7 +252,7 @@ func settle(dir string) (next.State, error) {
 			if err != nil {
 				return nil, err
 			}
-			state.Due, state.Costs = budget.Reviewing(budget.ParseStats(judged), options.WorkflowReview), budget.Judged{}
+			state.Standing, state.Costs = budget.Reviewing(budget.ParseStats(judged), options.WorkflowReview), budget.Judged{}
 			return act(next.Start(state, s.Opened))
 		case next.Settled:
 			return s.State, nil
@@ -262,8 +262,19 @@ func settle(dir string) (next.State, error) {
 			}
 			merged := budget.At{Time: time.Now()}
 			return next.Merged{Branch: s.Branch, Times: budget.TaskMerged{Lead: budget.Elapsed(s.Created, merged), PR: budget.Elapsed(s.Opened, merged), CI: s.CI}}, nil
+		case next.Concluding:
+			for _, line := range s.Judged {
+				encoded, err := json.Marshal(line)
+				if err != nil {
+					return nil, err
+				}
+				if err := files.Update(statsPath, func(data []byte) ([]byte, error) { return append(append(data, encoded...), '\n'), nil }); err != nil {
+					return nil, err
+				}
+			}
+			return act(s.Then)
 		case next.DueReview:
-			encoded, err := json.Marshal(budget.StatLine{Review: "workflow"})
+			encoded, err := json.Marshal(budget.StatLine{Review: "workflow", Raised: s.Raised})
 			if err != nil {
 				return nil, err
 			}
@@ -281,7 +292,7 @@ func settle(dir string) (next.State, error) {
 			if err := files.Update(openingPath, func([]byte) ([]byte, error) { return announced, nil }); err != nil {
 				return nil, err
 			}
-			return next.ReviewingWorkflow(s), nil
+			return s.Review, nil
 		case next.Escalating:
 			recorded, err := files.Optional(issuesPath)
 			if err != nil {
@@ -300,7 +311,7 @@ func settle(dir string) (next.State, error) {
 			if err := files.Update(issuesPath, func(data []byte) ([]byte, error) { return append(append(data, entry...), '\n'), nil }); err != nil {
 				return nil, err
 			}
-			encoded, err := json.Marshal(budget.StatLine{Review: "human", Issue: issue})
+			encoded, err := json.Marshal(budget.StatLine{Review: "human", Raised: s.Due.Raised, Issue: issue})
 			if err != nil {
 				return nil, err
 			}

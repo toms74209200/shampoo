@@ -30,8 +30,8 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have a "pr-time" of 40
     And the statistics of task "task-a" have a "ci-time" of 12
 
-  @sha:ee8df2cba9d9
-  Scenario: The runs of a commit before the merged one do not count as its CI
+  @sha:daab1ae73111
+  Scenario: An earlier run of a workflow does not count in the time of CI
     Given a workflow "go" on pull requests
     And "shampoo guard task" has passed
     And a pull request opened 40 minutes ago with the changes
@@ -40,6 +40,31 @@ Feature: Record where the time and the work of a task went
     And "shampoo guard task" has passed
     And a pull request opened 40 minutes ago with the changes
     And the workflow "go" has succeeded from 20 to 17 minutes ago
+    And "shampoo next" has said "merged"
+    And the branch "task-a" is merged
+    When I run "shampoo guard edit"
+    Then the statistics of task "task-a" have a "ci-time" of 3
+
+  @sha:10b031d7aa54
+  Scenario: The runs of a commit CI pushed that did not execute do not count in the time of CI
+    Given a workflow "go" on pull requests
+    And "shampoo guard task" has passed
+    And a pull request opened 40 minutes ago with the changes
+    And the workflow "go" has succeeded from 30 to 27 minutes ago
+    And CI has pushed a commit to the pull request
+    And the workflow "go" has been left action_required from 28 to 28 minutes ago
+    And "shampoo next" has said "merged"
+    And the branch "task-a" is merged
+    When I run "shampoo guard edit"
+    Then the statistics of task "task-a" have a "ci-time" of 3
+
+  @sha:f4fd92199561
+  Scenario: The runs of a workflow the pull request does not wait for do not count in the time of CI
+    Given a workflow "go" on pull requests
+    And "shampoo guard task" has passed
+    And a pull request opened 40 minutes ago with the changes
+    And the workflow "go" has succeeded from 30 to 27 minutes ago
+    And the workflow "nightly" has succeeded from 35 to 5 minutes ago
     And "shampoo next" has said "merged"
     And the branch "task-a" is merged
     When I run "shampoo guard edit"

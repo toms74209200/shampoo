@@ -73,6 +73,7 @@ Drive all work through `shampoo next`:
 
 ### `review-workflow`
 - Recent merged tasks asked humans too often (`asked`), entered harness repair too often (`repaired`), or were found costly by the project's cost check (`costly`, each with its `task`, the `check` and its `output`).
+- `effect`, when present, compares the tasks before and after the latest review that was made, per `measure` (`before`, `after`, `verdict`). When `questions` (for `asked`) or `repairs` (for `repaired`) was not `improved` there, that change did not work: look for another cause instead of repeating it. `costly` has no measure there: a task found costly again soon after a review for `costly` says the same.
 - Create a branch from the default branch (`git switch -c <branch>`).
 - Inspect `.shampoo/policies/`, `.shampoo/settings.toml`, and `.shampoo/checks/` for what drove `asked` and `repaired`, and inspect how tasks are sliced in the task source for `costly`.
 - Commit the improvements, pass `shampoo guard task`, and run `shampoo next` to take the fix through review and PR.

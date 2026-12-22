@@ -24,6 +24,10 @@ def merged_tasks(workspace: Path) -> list:
     return [line for line in map(json.loads, stats_path(workspace).read_text().splitlines()) if "review" not in line]
 
 
+def recorded_reviews(workspace: Path, kind: str) -> list:
+    return [line for line in map(json.loads, stats_path(workspace).read_text().splitlines()) if line.get("review") == kind]
+
+
 def add_merged_tasks(workspace: Path, count: int, questions: int, repairs: int) -> None:
     stats = stats_path(workspace)
     stats.parent.mkdir(parents=True, exist_ok=True)
@@ -82,6 +86,35 @@ def given_review_attempts(workspace, settings_sections, count):
 @given('"shampoo next" has said to review the workflow')
 def given_reviewed(workspace, shampoo_binary, fake_bin):
     add_merged_tasks(workspace, 11, questions=1, repairs=0)
+    next_reviews(workspace, shampoo_binary, fake_bin)
+
+
+@given(parsers.re(r"(?P<count>\d+) merged tasks that asked (?P<asked>a human|nobody) and took (?P<minutes>\d+) minutes to merge"))
+def given_timed_tasks(workspace, count, asked, minutes):
+    stats_path(workspace).parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(int(count)):
+        add_recorded_task(workspace, new_id(), questions=int(asked == "a human"), **{"lead-time": int(minutes)})
+
+
+@given(parsers.parse('"shampoo next" has said to review the workflow for the costly task "{task}"'))
+def given_reviewed_costly(workspace, shampoo_binary, fake_bin, task):
+    add_costed_task(workspace, task, changed=1, tokens=1000)
+    next_reviews(workspace, shampoo_binary, fake_bin)
+
+
+@given(parsers.parse('"shampoo next" has said to review the workflow for {count:d} tasks that repaired the harness'))
+def given_reviewed_repairs(workspace, shampoo_binary, fake_bin, count):
+    add_merged_tasks(workspace, count, questions=0, repairs=1)
+    next_reviews(workspace, shampoo_binary, fake_bin)
+
+
+@given("a workflow review recorded without what it was raised for")
+def given_unexplained_review(workspace):
+    with stats_path(workspace).open("a") as file:
+        file.write(json.dumps({"review": "workflow"}) + "\n")
+
+
+def next_reviews(workspace, shampoo_binary, fake_bin) -> None:
     result = run_shampoo(workspace, shampoo_binary, fake_bin, "shampoo next")
     assert result.returncode == 0 and json.loads(result.stdout)["action"] == "review-workflow", (
         f"precondition failed: shampoo next exited {result.returncode}: stdout={result.stdout!r}, stderr={result.stderr!r}"
@@ -289,3 +322,35 @@ def then_kind(workspace, task, kind):
 def then_no_kind(workspace, task):
     got = ["kind" in line for line in merged_tasks(workspace) if line["task"] == task]
     assert got == [False], f"got {got!r}"
+
+
+@then(parsers.re(r'the latest workflow review is recorded as raised for "(?P<reason>\w+)" by (?P<count>\d+) tasks? against a limit of (?P<limit>\d+)'))
+def then_raised(workspace, reason, count, limit):
+    got = recorded_reviews(workspace, "workflow")[-1].get("raised")
+    measure = {"asked": "questions", "repaired": "repairs"}
+    tasks = [line["task"] for line in merged_tasks(workspace) if reason not in measure or line[measure[reason]] > 0]
+    assert len(tasks) == int(count), f"precondition failed: tasks {tasks!r}"
+    assert got == [{"for": reason, "tasks": tasks, "count": int(count), "limit": int(limit)}], f"got raised {got!r}"
+
+
+@then(parsers.parse('the effect on "{measure}" is "{verdict}" from {before:d} to {after:d}'))
+def then_effect(run_result, measure, verdict, before, after):
+    got = [entry for entry in next_action(run_result).get("effect", []) if entry["measure"] == measure]
+    assert got == [{"measure": measure, "before": before, "after": after, "verdict": verdict}], f"got effect {got!r}"
+
+
+@then("the next action tells no effect")
+def then_no_effect(run_result):
+    assert "effect" not in next_action(run_result), f"got {next_action(run_result)!r}"
+
+
+@then(parsers.re(r"(?P<count>\d+) workflow reviews? (is|are) recorded as judged(?P<outcome>, failed|, not failed|)"))
+def then_judged(workspace, count, outcome):
+    got = [line.get("failed", False) for line in recorded_reviews(workspace, "judged")]
+    assert got == [outcome == ", failed"] * int(count), f"got failed {got!r}"
+
+
+@then(parsers.parse('there is no effect on "{measure}"'))
+def then_no_effect_on(run_result, measure):
+    measures = [entry["measure"] for entry in next_action(run_result)["effect"]]
+    assert measure not in measures, f"got effect on {measures!r}"

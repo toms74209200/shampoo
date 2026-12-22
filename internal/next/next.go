@@ -20,7 +20,7 @@ type Observation struct {
 	Branch       string
 	Default      bool
 	MaxOpen      int
-	Due          budget.Due
+	Standing     budget.Standing
 	Costs        budget.Costs
 	Verdict      rule.Outcome
 	Base         string
@@ -76,9 +76,13 @@ type Settled struct{ State State }
 type Starting struct{}
 
 type DueReview struct {
-	Asked    []string
-	Repaired []string
-	Costly   []budget.Costly
+	Raised []budget.Raise
+	Review ReviewingWorkflow
+}
+
+type Concluding struct {
+	Judged []budget.StatLine
+	Then   Observed
 }
 
 type Judging struct {
@@ -89,7 +93,10 @@ type Judging struct {
 
 type NoSource struct{ Source string }
 
-type Idle struct{ Source string }
+type Idle struct {
+	Source string
+	Effect []budget.Comparison
+}
 
 type Blocked struct{ Questions []string }
 
@@ -97,6 +104,7 @@ type ReviewingWorkflow struct {
 	Asked    []string
 	Repaired []string
 	Costly   []budget.Costly
+	Effect   []budget.Comparison
 }
 
 type Escalating struct{ Due budget.Escalate }
@@ -170,25 +178,27 @@ func (Starting) observed()   {}
 func (Judging) observed()    {}
 func (NoSource) observed()   {}
 func (DueReview) observed()  {}
+func (Concluding) observed() {}
 func (Escalating) observed() {}
 func (Stalled) observed()    {}
 func (Passed) observed()     {}
 
 type Action struct {
-	Action       string            `json:"action"`
-	Source       string            `json:"source,omitempty"`
-	Branch       string            `json:"branch,omitempty"`
-	Failures     []Failure         `json:"failures,omitempty"`
-	Policies     []string          `json:"policies,omitempty"`
-	Requirements map[string]any    `json:"requirements,omitempty"`
-	Severities   []review.Severity `json:"severities,omitempty"`
-	Findings     review.Findings   `json:"findings,omitempty"`
-	Change       *Span             `json:"change,omitempty"`
-	Prompt       string            `json:"prompt,omitempty"`
-	Questions    []string          `json:"questions,omitempty"`
-	Asked        []string          `json:"asked,omitempty"`
-	Repaired     []string          `json:"repaired,omitempty"`
-	Costly       []budget.Costly   `json:"costly,omitempty"`
+	Action       string              `json:"action"`
+	Source       string              `json:"source,omitempty"`
+	Branch       string              `json:"branch,omitempty"`
+	Failures     []Failure           `json:"failures,omitempty"`
+	Policies     []string            `json:"policies,omitempty"`
+	Requirements map[string]any      `json:"requirements,omitempty"`
+	Severities   []review.Severity   `json:"severities,omitempty"`
+	Findings     review.Findings     `json:"findings,omitempty"`
+	Change       *Span               `json:"change,omitempty"`
+	Prompt       string              `json:"prompt,omitempty"`
+	Questions    []string            `json:"questions,omitempty"`
+	Asked        []string            `json:"asked,omitempty"`
+	Repaired     []string            `json:"repaired,omitempty"`
+	Costly       []budget.Costly     `json:"costly,omitempty"`
+	Effect       []budget.Comparison `json:"effect,omitempty"`
 }
 
 type Failure struct {
@@ -356,6 +366,7 @@ func Parse(o Observation) Observed {
 	}
 	var failures []Failure
 	var running []string
+	var passed []Run
 	for _, workflow := range pr.Expected {
 		var latest *Run
 		for i, run := range pr.Runs {
@@ -368,6 +379,8 @@ func Parse(o Observation) Observed {
 			running = append(running, workflow)
 		case !slices.Contains([]string{"success", "neutral", "skipped"}, latest.Conclusion):
 			failures = append(failures, Failure{Workflow: workflow, URL: latest.URL})
+		default:
+			passed = append(passed, *latest)
 		}
 	}
 	switch {
@@ -379,10 +392,7 @@ func Parse(o Observation) Observed {
 		return Settled{State: Waiting{Branch: o.Branch, Workflows: running, Until: pr.Latest.Add(o.MaxWait)}}
 	}
 	var began, ended budget.Moment = budget.Unknown{}, budget.Unknown{}
-	for _, run := range pr.Runs {
-		if !slices.Contains(pr.Commits[max(0, len(pr.Commits)-1):], run.Commit) {
-			continue
-		}
+	for _, run := range passed {
 		if first, ok := began.(budget.At); !ok || run.Created.Before(first.Time) {
 			began = budget.At{Time: run.Created}
 		}
@@ -438,24 +448,25 @@ func Start(o Observation, opened question.Open) Observed {
 		return Judging{Check: costs.Check, Costings: costs.Costings, Opened: opened}
 	case budget.Judged:
 	}
-	switch due := o.Due.(type) {
+	var then Observed = Settled{State: Idle{Source: o.Source, Effect: o.Standing.Effect}}
+	switch due := o.Standing.Due.(type) {
 	case budget.Review:
-		return DueReview{Asked: due.Asked, Repaired: due.Repaired, Costly: due.Costly}
+		then = DueReview{Raised: due.Raised, Review: ReviewingWorkflow{Asked: due.Asked, Repaired: due.Repaired, Costly: due.Costly, Effect: o.Standing.Effect}}
 	case budget.Escalate:
-		return Escalating{Due: due}
+		then = Escalating{Due: due}
 	case budget.Steady:
 	}
-	return Settled{State: Idle{Source: o.Source}}
+	return Concluding{Judged: o.Standing.Judged, Then: then}
 }
 
 func Decide(s State) Action {
 	switch s := s.(type) {
 	case Idle:
-		return Action{Action: "take-task", Source: s.Source}
+		return Action{Action: "take-task", Source: s.Source, Effect: s.Effect}
 	case Blocked:
 		return Action{Action: "wait-for-human", Questions: s.Questions}
 	case ReviewingWorkflow:
-		return Action{Action: "review-workflow", Asked: s.Asked, Repaired: s.Repaired, Costly: s.Costly}
+		return Action{Action: "review-workflow", Asked: s.Asked, Repaired: s.Repaired, Costly: s.Costly, Effect: s.Effect}
 	case Editing:
 		return Action{Action: "continue", Branch: s.Branch, Findings: s.Findings}
 	case Repairing:

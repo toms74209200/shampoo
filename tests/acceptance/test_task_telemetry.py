@@ -8,7 +8,7 @@ from pathlib import Path
 from pytest_bdd import given, parsers, scenarios, then
 
 from conftest import next_action, run_shampoo, write_check, write_rule, write_settings
-from test_pull_request import read_json, write_workflow
+from test_pull_request import given_pushed_by_run, read_json, write_workflow
 from test_review import must_finding, other_finding, record_review
 from test_token_usage import statistics
 
@@ -67,7 +67,7 @@ def given_pull_request_merged(gh_state, minutes):
     (gh_state / "pr.json").write_text(json.dumps(pull_request))
 
 
-@given(parsers.re(r'the workflow "(?P<workflow>[^"]+)" has (?P<result>succeeded|failed) from (?P<begun>\d+) to (?P<ended>\d+) minutes ago'))
+@given(parsers.re(r'the workflow "(?P<workflow>[^"]+)" has (?P<result>succeeded|failed|been left action_required) from (?P<begun>\d+) to (?P<ended>\d+) minutes ago'))
 def given_run(gh_state, workflow, result, begun, ended):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     runs = read_json(gh_state / "runs.json")
@@ -75,12 +75,17 @@ def given_run(gh_state, workflow, result, begun, ended):
         "workflowName": workflow,
         "headSha": read_json(gh_state / "pr.json")["commits"][-1]["oid"],
         "status": "completed",
-        "conclusion": {"succeeded": "success", "failed": "failure"}[result],
+        "conclusion": {"succeeded": "success", "failed": "failure", "been left action_required": "action_required"}[result],
         "createdAt": (now - timedelta(minutes=int(begun))).isoformat(),
         "updatedAt": (now - timedelta(minutes=int(ended))).isoformat(),
         "url": f"https://github.example/runs/{secrets.token_hex(4)}",
     })
     (gh_state / "runs.json").write_text(json.dumps(runs))
+
+
+@given("CI has pushed a commit to the pull request")
+def given_ci_pushed(gh_state):
+    given_pushed_by_run(gh_state)
 
 
 @given(parsers.parse('"shampoo next" has said "{action}"'))
