@@ -1,8 +1,10 @@
 package git
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,15 +33,51 @@ func Open(dir string) (Repository, error) {
 	return Repository{Root: paths[0], GitDir: paths[1], CommonDir: paths[2]}, nil
 }
 
-func (r Repository) Snapshot() (string, error) {
-	env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(r.GitDir, "shampoo-index"))
-	add := exec.Command("git", "add", "--all")
+func (r Repository) Snapshot() (tree string, err error) {
+	dir, err := os.MkdirTemp(r.GitDir, "shampoo-index-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	index := filepath.Join(dir, "index")
+	info, err := os.Stat(filepath.Join(r.GitDir, "index"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err == nil {
+		data, err := os.ReadFile(filepath.Join(r.GitDir, "index"))
+		if err != nil {
+			return "", err
+		}
+		if err := errors.Join(os.WriteFile(index, data, 0o600), os.Chtimes(index, info.ModTime(), info.ModTime())); err != nil {
+			return "", err
+		}
+	}
+	env := append(os.Environ(), "GIT_INDEX_FILE="+index, "GIT_OPTIONAL_LOCKS=0")
+	config := []string{"-c", "core.splitIndex=false", "-c", "core.sparseCheckout=true", "-c", "sparse.expectFilesOutsideOfPatterns=false"}
+	list := exec.Command("git", append(config, "ls-files", "-z", "--deleted")...)
+	list.Dir = r.Root
+	list.Env = env
+	var reason bytes.Buffer
+	list.Stderr = &reason
+	deleted, err := list.Output()
+	if err != nil {
+		return "", fmt.Errorf("git ls-files: %w: %s", err, &reason)
+	}
+	refresh := exec.Command("git", append(config, "update-index", "-q", "--unmerged", "--really-refresh", "--force-remove", "-z", "--stdin")...)
+	refresh.Dir = r.Root
+	refresh.Env = env
+	refresh.Stdin = bytes.NewReader(deleted)
+	if out, err := refresh.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("git update-index: %w: %s", err, out)
+	}
+	add := exec.Command("git", append(config, "add", "--all", "--sparse")...)
 	add.Dir = r.Root
 	add.Env = env
 	if out, err := add.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("git add: %w: %s", err, out)
 	}
-	write := exec.Command("git", "write-tree")
+	write := exec.Command("git", append(config, "write-tree")...)
 	write.Dir = r.Root
 	write.Env = env
 	out, err := write.Output()
