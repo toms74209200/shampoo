@@ -15,7 +15,6 @@ Feature: Record where the time and the work of a task went
     And a rule guarding task with check "lint"
     And a changed file "main.go"
 
-  @skip
   @sha:aa244cca7f8d
   Scenario: A task merged by shampoo has the times of its branch, its pull request and its CI
     Given a workflow "go" on pull requests
@@ -31,7 +30,6 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have a "pr-time" of 40
     And the statistics of task "task-a" have a "ci-time" of 12
 
-  @skip
   @sha:ee8df2cba9d9
   Scenario: The runs of a commit before the merged one do not count as its CI
     Given a workflow "go" on pull requests
@@ -47,7 +45,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have a "ci-time" of 3
 
-  @skip
   @sha:077870425861
   Scenario: A task merged without a run of CI has no time of it
     Given "shampoo guard task" has passed
@@ -58,7 +55,6 @@ Feature: Record where the time and the work of a task went
     Then the statistics of task "task-a" have a "lead-time" of 90
     And the statistics of task "task-a" have no "ci-time"
 
-  @skip
   @sha:6ecf5a19e59e
   Scenario: A task merged outside shampoo has the times until that merge and none of its CI
     Given a workflow "go" on pull requests
@@ -73,7 +69,6 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have a "pr-time" of 25
     And the statistics of task "task-a" have no "ci-time"
 
-  @skip
   @sha:c01011291fd7
   Scenario: A task whose branch has lost the record of its creation has no lead time
     Given the reflog of the branch "task-a" is lost
@@ -85,7 +80,6 @@ Feature: Record where the time and the work of a task went
     Then the statistics of task "task-a" have no "lead-time"
     And the statistics of task "task-a" have a "pr-time" of 40
 
-  @skip
   @sha:c037a6a8aeea
   Scenario: A task merged without shampoo next has none of the times
     Given "shampoo guard task" has passed
@@ -97,7 +91,6 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have no "ci-time"
     And the statistics of task "task-a" have no "review-time"
 
-  @skip
   @sha:219e00e65209
   Scenario: A task reviewed when shampoo next said so has the time of its reviews
     Given a policy "functions" for review
@@ -110,7 +103,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have a "review-time" of 0
 
-  @skip
   @sha:bad179768192
   Scenario: A task with a review shampoo next did not ask for has no time of its reviews
     Given a policy "functions" for review
@@ -124,7 +116,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have no "review-time"
 
-  @skip
   @sha:5815365fb729
   Scenario: A failed run of CI counts once, however often shampoo next tells it
     Given a workflow "go" on pull requests
@@ -137,7 +128,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have the "failed-ci" {"go": 1}
 
-  @skip
   @sha:45834e923f27
   Scenario: The findings of the reviews are counted by severity, with how they were settled
     Given a policy "functions" for review
@@ -155,7 +145,6 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have the "disputes" {"functions": 1}
     And the statistics of task "task-a" have the "kept" {"functions": 1}
 
-  @skip
   @sha:caca44a7d91f
   Scenario: The judgments that failed as a workflow are counted by rule
     Given a check "build" that exits 2
@@ -166,7 +155,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard task"
     Then the statistics of task "task-a" have the "workflow-failures" {"builds": 1}
 
-  @skip
   @sha:f014e1cd4865
   Scenario: The cost check reads the times of a task
     Given a cost check "cost" that finds a task with a "lead-time" of 90 costly

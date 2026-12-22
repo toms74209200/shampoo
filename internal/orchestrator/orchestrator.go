@@ -90,7 +90,8 @@ func settle(dir string) (next.State, error) {
 	if err != nil {
 		return nil, fmt.Errorf("next: %w", err)
 	}
-	ledger, err := files.Optional(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"))
+	ledgerPath := filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl")
+	ledger, err := files.Optional(ledgerPath)
 	if err != nil {
 		return nil, err
 	}
@@ -108,10 +109,17 @@ func settle(dir string) (next.State, error) {
 	if err != nil {
 		return nil, err
 	}
+	reflog, err := repo.Reflog(branch)
+	if err != nil {
+		return nil, err
+	}
+	state.Created = budget.ParseCreation(reflog)
 	var pr struct {
 		Number      int    `json:"number"`
 		State       string `json:"state"`
 		BaseRefName string `json:"baseRefName"`
+		CreatedAt   string `json:"createdAt"`
+		MergedAt    string `json:"mergedAt"`
 		Commits     []struct {
 			Oid           string    `json:"oid"`
 			CommittedDate time.Time `json:"committedDate"`
@@ -131,14 +139,14 @@ func settle(dir string) (next.State, error) {
 	switch p := found.(type) {
 	case next.Unopened:
 	case next.Opened:
-		view, err := gh("pr", "view", strconv.Itoa(p.Number), "--json", "number,state,baseRefName,commits,files")
+		view, err := gh("pr", "view", strconv.Itoa(p.Number), "--json", "number,state,baseRefName,createdAt,mergedAt,commits,files")
 		if err != nil {
 			return nil, fmt.Errorf("next: %w", err)
 		}
 		if err := json.Unmarshal(view, &pr); err != nil {
 			return nil, fmt.Errorf("next: gh pr view: %w", err)
 		}
-		state.PullRequest = &next.PullRequest{State: pr.State}
+		state.PullRequest = &next.PullRequest{State: pr.State, Opened: budget.ParseMoment(pr.CreatedAt), Merged: budget.ParseMoment(pr.MergedAt)}
 		for _, commit := range pr.Commits {
 			state.PullRequest.Commits = append(state.PullRequest.Commits, commit.Oid)
 			state.PullRequest.Latest = commit.CommittedDate
@@ -162,7 +170,7 @@ func settle(dir string) (next.State, error) {
 		if err != nil {
 			return nil, err
 		}
-		list, err := gh("run", "list", "--branch", branch, "--limit", "200", "--json", "workflowName,headSha,status,conclusion,url,createdAt")
+		list, err := gh("run", "list", "--branch", branch, "--limit", "200", "--json", "workflowName,headSha,status,conclusion,url,createdAt,updatedAt")
 		if err != nil {
 			return nil, fmt.Errorf("next: %w", err)
 		}
@@ -173,12 +181,13 @@ func settle(dir string) (next.State, error) {
 			Conclusion   string    `json:"conclusion"`
 			URL          string    `json:"url"`
 			CreatedAt    time.Time `json:"createdAt"`
+			UpdatedAt    time.Time `json:"updatedAt"`
 		}
 		if err := json.Unmarshal(list, &runs); err != nil {
 			return nil, fmt.Errorf("next: gh run list: %w", err)
 		}
 		for _, run := range runs {
-			state.PullRequest.Runs = append(state.PullRequest.Runs, next.Run{Workflow: run.WorkflowName, Commit: run.HeadSha, Status: run.Status, Conclusion: run.Conclusion, URL: run.URL, Created: run.CreatedAt})
+			state.PullRequest.Runs = append(state.PullRequest.Runs, next.Run{Workflow: run.WorkflowName, Commit: run.HeadSha, Status: run.Status, Conclusion: run.Conclusion, URL: run.URL, Created: run.CreatedAt, Updated: run.UpdatedAt})
 		}
 	}
 	state.Now = time.Now()
@@ -251,7 +260,7 @@ func settle(dir string) (next.State, error) {
 			if _, err := gh("pr", "merge", strconv.Itoa(pr.Number), "--"+options.Merge); err != nil {
 				return nil, fmt.Errorf("next: %w", err)
 			}
-			return next.Merged(s), nil
+			return s.Merge(time.Now()), nil
 		case next.DueReview:
 			encoded, err := json.Marshal(budget.StatLine{Review: "workflow"})
 			if err != nil {
@@ -305,7 +314,24 @@ func settle(dir string) (next.State, error) {
 		}
 		return nil, fmt.Errorf("next: unknown observation %T", observed)
 	}
-	return act(next.Parse(state))
+	settled, err := act(next.Parse(state))
+	if err != nil {
+		return nil, err
+	}
+	err = files.Update(ledgerPath, func(data []byte) ([]byte, error) {
+		for _, fact := range next.Facts(budget.ParseLedger(data), branch, settled, time.Now()) {
+			encoded, err := json.Marshal(budget.Line{Task: branch, Transition: budget.Observed, Facts: budget.Facts{fact}})
+			if err != nil {
+				return nil, err
+			}
+			data = append(append(data, encoded...), '\n')
+		}
+		return data, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return settled, nil
 }
 
 func Policies(dir string) ([]policy.Policy, error) {
@@ -491,7 +517,7 @@ func Resolve(dir string, id int, resolution review.Resolution) error {
 	if err != nil {
 		return err
 	}
-	return files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
+	err = files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
 		record, err := next.ParseRecord(data)
 		if err != nil {
 			return nil, err
@@ -501,6 +527,16 @@ func Resolve(dir string, id int, resolution review.Resolution) error {
 			return nil, err
 		}
 		return json.Marshal(resolved)
+	})
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(budget.Line{Task: branch, Transition: budget.Observed, Facts: budget.Facts{budget.FindingResolved{ID: id, Resolution: resolution}}})
+	if err != nil {
+		return err
+	}
+	return files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
+		return append(append(ledger, encoded...), '\n'), nil
 	})
 }
 
@@ -529,7 +565,7 @@ func Dispute(dir string, id int, stdin io.Reader) error {
 	if err != nil {
 		return err
 	}
-	return files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
+	err = files.Update(filepath.Join(repo.GitDir, "shampoo", "review.json"), func(data []byte) ([]byte, error) {
 		record, err := next.ParseRecord(data)
 		if err != nil {
 			return nil, err
@@ -539,6 +575,16 @@ func Dispute(dir string, id int, stdin io.Reader) error {
 			return nil, err
 		}
 		return json.Marshal(disputed)
+	})
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(budget.Line{Task: branch, Transition: budget.Observed, Facts: budget.Facts{budget.FindingDisputed{ID: id}}})
+	if err != nil {
+		return err
+	}
+	return files.Update(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"), func(ledger []byte) ([]byte, error) {
+		return append(append(ledger, encoded...), '\n'), nil
 	})
 }
 
