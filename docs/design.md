@@ -367,7 +367,7 @@ The flow of one task:
 - **Telemetry**: what `shampoo next` and `shampoo review` observe of a task is appended to the ledger when it is observed, as `{"task": "<branch>", "transition": "observed", "facts": [...]}`, or in `facts` on the line of the review, since the branch may be gone when the task is summarized. It is no attempt and enters no window. An answer of `shampoo next` that observes nothing new leaves the ledger as it is. Nothing is limited or signalled by it: shampoo records, and the project judges (§5.4). The statistics of a merged task carry, each only when it was observed, so that a time not known is absent and never 0:
   - `lead-time`: the minutes from the creation of the branch, the oldest entry of its reflog, to the merge
   - `pr-time`: the minutes from the creation of the pull request to the merge
-  - `ci-time`: the minutes from the earliest creation to the latest update of the runs on the merged head
+  - `ci-time`: the minutes from the earliest creation to the latest update of the runs the pull request was judged by, for each expected workflow its latest run that counts (§10), and absent when no workflow is expected. A run that did not execute, such as one on a commit CI pushed, is none of them. GitHub keeps the creation of a run that is run again, so the time between its attempts is in it
   - `review-time`: the minutes from `shampoo next` first answering `review` for a tree to `shampoo review` recording it, summed over the task's reviews, and absent when any of them was recorded without being asked for
   - `failed-ci`: per workflow, the failed runs `shampoo next` sent back with `fix-pr`, each run once
   - `workflow-failures`: per rule, the judgments that ended in a workflow failure, those of a skipped check included
