@@ -4,7 +4,17 @@ Feature: Review the workflow when tasks ask a human or repair too often
   workflow itself needs a review: `shampoo next` says to review it instead
   of handing a new task. Reviews that keep failing hand the workflow to a
   human, through an issue that holds what to decide by: the limits exceeded,
-  and what shampoo recorded of each task.
+  the reviews that failed, and what shampoo recorded of each task.
+
+  A review is recorded with what it was raised for: the tasks that asked,
+  that repaired or that were costly, whichever exceeded their limit. Its
+  effect compares each measure of the merged tasks before it with the first
+  10 merged after it. A review has failed when it did not improve what it
+  was raised for. Where there is no effect to tell, since fewer than 10
+  tasks were merged before or after it, or since shampoo has no measure of
+  what a cost check weighs, it has failed when a review is raised for the
+  same again within the window. A review raised for something else does not
+  make it fail.
 
   What a task may cost for its size and its kind is the project's to judge.
   shampoo records each merged task and judges no cost itself: it runs the
@@ -70,11 +80,11 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And an issue handing the workflow to a human is open
     And the next action names 1 question
 
-  @sha:189167c59e35
+  @skip
   Scenario: The issue handing the workflow to a human says what was recorded of the tasks
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with "5 times the usual tokens"
-    And "shampoo next" has said to review the workflow
+    And "shampoo next" has said to review the workflow for the costly task "task-x"
     And a merged task "task-q" that asked 2 questions
     And a merged task "task-r" with 3 repairs, 4 violations of "lint" and 5 findings of "functions"
     And a merged task "task-x" using 1000000 tokens for 3 changed lines
@@ -91,11 +101,11 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "5 times the usual tokens"
     And the issue handing the workflow to a human says "close this issue"
 
-  @sha:de294761220e
+  @skip
   Scenario: The issue handing the workflow to a human says what was not recorded of a costly task
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with "too slow"
-    And "shampoo next" has said to review the workflow
+    And "shampoo next" has said to review the workflow for the costly task "task-x"
     And a merged task "task-x" without its tokens
     When I run "shampoo next"
     Then the next action is "wait-for-human"
@@ -103,25 +113,137 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the issue handing the workflow to a human says "not recorded"
     And the issue handing the workflow to a human says "todo.md"
 
-  @sha:6e2c01b6a31f
+  @skip
   Scenario: A long output of the cost check still hands the workflow to a human
     Given settings allowing 0 failed workflow reviews
     And a cost check "cost" that finds the task "task-x" costly with 200000 characters
-    And "shampoo next" has said to review the workflow
+    And "shampoo next" has said to review the workflow for the costly task "task-x"
     And a merged task "task-x" using 1000000 tokens for 3 changed lines
     When I run "shampoo next"
     Then the next action is "wait-for-human"
     And the issue handing the workflow to a human has at most 65536 characters
 
-  @sha:eddf092cb8a9
+  @skip
   Scenario: More records of tasks than an issue holds leave whole tasks out
     Given settings allowing 0 failed workflow reviews
-    And "shampoo next" has said to review the workflow
+    And "shampoo next" has said to review the workflow for 11 tasks that repaired the harness
     And 20 merged tasks with 3 repairs and violations of 100 rules each
     When I run "shampoo next"
     Then the next action is "wait-for-human"
     And the issue handing the workflow to a human has at most 65536 characters
     And the issue handing the workflow to a human says "Tasks left out here"
+
+  @skip
+  Scenario: A review is recorded with what it was raised for
+    Given 11 merged tasks that asked a human
+    And 1 merged task that entered harness repair
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And the latest workflow review is recorded as raised for "asked" by 11 tasks against a limit of 10
+
+  @skip
+  Scenario: A review raised for a costly task is recorded with it
+    Given a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And the latest workflow review is recorded as raised for "costly" by 1 task against a limit of 0
+
+  @skip
+  Scenario: A review that improved what it was raised for has not failed
+    Given "shampoo next" has said to review the workflow
+    And 10 merged tasks that did not
+    When I run "shampoo next"
+    Then the next action is "take-task"
+    And the effect on "questions" is "improved" from 1 to 0
+    And the effect on "repairs" is "unchanged" from 0 to 0
+    And 1 workflow review is recorded as judged, not failed
+
+  @skip
+  Scenario: A review that changed nothing has failed, though no review follows it
+    Given "shampoo next" has said to review the workflow
+    And 10 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "take-task"
+    And the effect on "questions" is "unchanged" from 1 to 1
+    And 1 workflow review is recorded as judged, failed
+
+  @skip
+  Scenario: Fewer than 10 tasks after a review tell no effect
+    Given "shampoo next" has said to review the workflow
+    And 9 merged tasks that did not
+    When I run "shampoo next"
+    Then the next action is "take-task"
+    And the next action tells no effect
+    And 0 workflow reviews are recorded as judged
+
+  @skip
+  Scenario: A review is judged once
+    Given "shampoo next" has said to review the workflow
+    And 10 merged tasks that did not
+    And "shampoo next" has run
+    When I run "shampoo next"
+    Then the effect on "questions" is "improved" from 1 to 0
+    And 1 workflow review is recorded as judged, not failed
+
+  @skip
+  Scenario: The next review tells the effect of the one before it
+    Given "shampoo next" has said to review the workflow
+    And 11 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And the effect on "questions" is "unchanged" from 1 to 1
+
+  @skip
+  Scenario: A review raised for something else does not make the one before it fail
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And 0 workflow reviews are recorded as judged
+
+  @skip
+  Scenario: A review that improved what it was raised for lets the same be reviewed again
+    Given settings allowing 0 failed workflow reviews
+    And "shampoo next" has said to review the workflow
+    And 10 merged tasks that did not
+    And 11 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+
+  @skip
+  Scenario: A review raised again for a costly task has failed
+    Given settings allowing 0 failed workflow reviews
+    And a cost check "cost" that finds the task "task-x" costly with "too slow"
+    And "shampoo next" has said to review the workflow for the costly task "task-x"
+    And a merged task "task-x" using 1000000 tokens for 3 changed lines
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And 1 workflow review is recorded as judged, failed
+    And the issue handing the workflow to a human says "costly: 1 task, at most 0"
+    And the issue handing the workflow to a human says "raised again"
+
+  @skip
+  Scenario: The issue handing the workflow to a human says the effect of each failed review
+    Given settings allowing 0 failed workflow reviews
+    And "shampoo next" has said to review the workflow
+    And 11 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "wait-for-human"
+    And the issue handing the workflow to a human says "asked: 11 tasks, at most 10"
+    And the issue handing the workflow to a human says "`questions` 1 to 1, unchanged"
+
+  @skip
+  Scenario: A review recorded without what it was raised for is not judged
+    Given settings allowing 0 failed workflow reviews
+    And 11 merged tasks that asked a human
+    And a workflow review recorded without what it was raised for
+    And 11 merged tasks that asked a human
+    When I run "shampoo next"
+    Then the next action is "review-workflow"
+    And 0 workflow reviews are recorded as judged
 
   @sha:adece96e9e44
   Scenario: An open issue handing the workflow to a human takes no new task
