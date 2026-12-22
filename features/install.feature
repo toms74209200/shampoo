@@ -22,6 +22,7 @@ Feature: Install shampoo
       | Darwin | arm64   | shampoo-macos-aarch64 |
 
   @skip
+  @sha:2383fb76ddbf
   Scenario: The default directories are used when none is set
     Given the latest release is "v1.2.3"
     And neither INSTALL_DIR nor SKILLS_DIR is set
