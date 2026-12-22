@@ -22,10 +22,12 @@ type Line struct {
 	Skipped    bool          `json:"skipped,omitempty"`
 	Tokens     *usage.Tokens `json:"tokens,omitempty"`
 	Changed    int           `json:"changed,omitempty"`
+	Kind       string        `json:"kind,omitempty"`
 }
 
 type Summary struct {
 	Task       string           `json:"task"`
+	Kind       string           `json:"kind,omitempty"`
 	Attempts   map[string]int   `json:"attempts"`
 	Violations map[string]int   `json:"violations"`
 	Findings   map[string]int   `json:"findings"`
@@ -125,7 +127,7 @@ func Compact(lines []Line, open []string, window int) Compaction {
 	latest, runs := map[string]int{}, map[string]int{}
 	keep := make([]bool, len(lines))
 	for i, line := range slices.Backward(lines) {
-		if line.Tokens != nil {
+		if line.Tokens != nil || line.Kind != "" {
 			keep[i] = slices.Contains(open, line.Task)
 			continue
 		}
@@ -162,6 +164,10 @@ func Compact(lines []Line, open []string, window int) Compaction {
 			at = len(summaries)
 			index[line.Task] = at
 			summaries = append(summaries, Summary{Task: line.Task, Attempts: map[string]int{}, Violations: map[string]int{}, Findings: map[string]int{}, Millis: map[string]int64{}})
+		}
+		if line.Kind != "" {
+			summaries[at].Kind = line.Kind
+			continue
 		}
 		if t := line.Tokens; t != nil {
 			total := usage.Tokens{}

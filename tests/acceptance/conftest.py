@@ -263,7 +263,7 @@ def then_stderr_contains(run_result, text):
 def write_check(workspace: Path, check_id: str, command: str, needs: str = "") -> None:
     checks = workspace / ".shampoo" / "checks"
     checks.mkdir(parents=True, exist_ok=True)
-    (checks / f"{check_id}.toml").write_text(f'command = {command!r}\nsize = "small"\n{needs}')
+    (checks / f"{check_id}.toml").write_text(f'command = {json.dumps(command)}\nsize = "small"\n{needs}')
 
 
 def write_rule(
