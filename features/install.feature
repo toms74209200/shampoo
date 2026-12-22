@@ -4,7 +4,6 @@ Feature: Install shampoo
   command the binary does not have. It writes no file of anything else.
   When a download fails, what was installed before stays as it was.
 
-  @skip
   @sha:759ab4616c41
   Scenario Outline: The binary of the platform and the skills are installed from the latest release
     Given the platform is "<system>" on "<machine>"
@@ -22,7 +21,6 @@ Feature: Install shampoo
       | Linux  | aarch64 | shampoo-linux-aarch64 |
       | Darwin | arm64   | shampoo-macos-aarch64 |
 
-  @skip
   @sha:7315cd1e9335
   Scenario: Only the skills of shampoo are overwritten
     Given the latest release is "v1.2.3"
@@ -34,7 +32,6 @@ Feature: Install shampoo
     And the installed skill "shampoo-start" is of "v1.2.3"
     And the skill "my-skill" is unchanged
 
-  @skip
   @sha:5856049e47f5
   Scenario: A binary that is running is replaced
     Given the latest release is "v1.2.3"
@@ -43,7 +40,6 @@ Feature: Install shampoo
     Then the exit code is 0
     And the installed binary is "shampoo-linux-x86_64" of "v1.2.3"
 
-  @skip
   @sha:1bbe7d40caa2
   Scenario: A failed lookup of the latest release installs nothing
     Given shampoo and its skills are installed from "v1.2.2"
@@ -53,7 +49,6 @@ Feature: Install shampoo
     And stderr contains "Failed to fetch latest release tag"
     And what was installed is unchanged
 
-  @skip
   @sha:b46201ec85c2
   Scenario Outline: A download that fails partway changes nothing installed
     Given the latest release is "v1.2.3"
