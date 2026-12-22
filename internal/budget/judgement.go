@@ -2,24 +2,9 @@ package budget
 
 import "slices"
 
-type Reason string
-
-const (
-	ForAsked    Reason = "asked"
-	ForRepaired Reason = "repaired"
-	ForCostly   Reason = "costly"
-)
-
-type Raise struct {
-	For   Reason   `json:"for"`
-	Tasks []string `json:"tasks"`
-	Count int      `json:"count"`
-	Limit int      `json:"limit"`
-}
-
 type Outcome struct {
-	For     Reason  `json:"for"`
-	Verdict Verdict `json:"verdict"`
+	For     string `json:"for"`
+	Verdict string `json:"verdict"`
 }
 
 type Raising struct {
@@ -50,31 +35,42 @@ func (f Failed) Lines() []StatLine { return []StatLine{f.Line} }
 
 func Conclude(review Raising, effect []Comparison, later []Raising, window int) Conclusion {
 	line := StatLine{Review: "judged", Of: review.Number, Effect: effect}
-	pending := false
+	pending, failed := false, false
 	for _, raise := range review.Raised {
-		measure := map[Reason]string{ForAsked: "questions", ForRepaired: "repairs"}[raise.For]
-		measured := slices.IndexFunc(effect, func(c Comparison) bool { return c.Measure == measure })
+		measured := slices.IndexFunc(effect, func(c Comparison) bool {
+			switch raise.For.(type) {
+			case ForAsked:
+				return c.Measure == "questions"
+			case ForRepaired:
+				return c.Measure == "repairs"
+			case ForCostly:
+			}
+			return false
+		})
 		again := slices.ContainsFunc(later, func(next Raising) bool {
 			return next.At-review.At <= window && slices.ContainsFunc(next.Raised, func(r Raise) bool { return r.For == raise.For })
 		})
 		passed := slices.ContainsFunc(later, func(next Raising) bool { return next.At-review.At > window })
-		var verdict Verdict
+		outcome := Outcome{For: raise.For.String()}
 		switch {
 		case measured >= 0:
-			verdict = effect[measured].Verdict
+			_, improved := effect[measured].Verdict.(Improved)
+			failed = failed || !improved
+			outcome.Verdict = effect[measured].Verdict.String()
 		case again:
-			verdict = RaisedAgain
+			failed = true
+			outcome.Verdict = "raised again"
 		case passed:
-			verdict = NotRaisedAgain
+			outcome.Verdict = "not raised again"
 		default:
 			pending = true
 			continue
 		}
-		line.Outcomes = append(line.Outcomes, Outcome{For: raise.For, Verdict: verdict})
-		line.Failed = line.Failed || !slices.Contains([]Verdict{Improved, NotRaisedAgain}, verdict)
+		line.Outcomes = append(line.Outcomes, outcome)
 	}
 	switch {
-	case line.Failed:
+	case failed:
+		line.Failed = true
 		return Failed{Line: line}
 	case pending:
 		return Pending{}

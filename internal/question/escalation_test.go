@@ -33,7 +33,7 @@ func TestEscalate(t *testing.T) {
 		},
 		{
 			name:  "when Escalate with a failed review then returns what raised it and its effect",
-			due:   budget.Escalate{Failed: []budget.FailedReview{{Raised: []budget.Raise{{For: "asked", Count: 11, Limit: one}, {For: "costly", Count: 1, Limit: two}}, Line: budget.StatLine{Of: three, Outcomes: []budget.Outcome{{For: "asked", Verdict: "unchanged"}}, Effect: []budget.Comparison{{Measure: first, Before: 2000000, After: 1000000.5, Verdict: "unchanged"}, {Measure: second, Before: 2, After: 0, Verdict: "improved"}}}}}},
+			due:   budget.Escalate{Failed: []budget.FailedReview{{Raised: []budget.Raise{{For: budget.ForAsked{}, Count: 11, Limit: one}, {For: budget.ForCostly{}, Count: 1, Limit: two}}, Line: budget.StatLine{Of: three, Outcomes: []budget.Outcome{{For: "asked", Verdict: "unchanged"}}, Effect: []budget.Comparison{{Measure: first, Before: 2000000, After: 1000000.5, Verdict: budget.Unchanged{}}, {Measure: second, Before: 2, After: 0, Verdict: budget.Improved{}}}}}}},
 			has:   []string{"\n## Reviews that failed\n\n- Workflow review " + fmt.Sprint(three) + "\n  - raised for asked: 11 tasks, at most " + fmt.Sprint(one) + "\n  - raised for costly: 1 task, at most " + fmt.Sprint(two) + "\n  - asked afterwards: unchanged\n  - effect: `" + first + "` 2000000 to 1000000.5, unchanged; `" + second + "` 2 to 0, improved\n"},
 			lacks: []string{"not known"},
 		},

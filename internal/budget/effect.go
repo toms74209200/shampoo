@@ -1,7 +1,10 @@
 package budget
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
+	"slices"
 )
 
 const (
@@ -9,21 +12,56 @@ const (
 	rounding = 1e-9
 )
 
-type Verdict string
+//sumtype:decl
+type Verdict interface {
+	verdict()
+	String() string
+}
 
-const (
-	Improved       Verdict = "improved"
-	Unchanged      Verdict = "unchanged"
-	Worse          Verdict = "worse"
-	RaisedAgain    Verdict = "raised again"
-	NotRaisedAgain Verdict = "not raised again"
-)
+type Improved struct{}
+
+type Unchanged struct{}
+
+type Worse struct{}
+
+func (Improved) verdict()  {}
+func (Unchanged) verdict() {}
+func (Worse) verdict()     {}
+
+func (Improved) String() string  { return "improved" }
+func (Unchanged) String() string { return "unchanged" }
+func (Worse) String() string     { return "worse" }
+
+func (Improved) MarshalText() ([]byte, error)  { return []byte("improved"), nil }
+func (Unchanged) MarshalText() ([]byte, error) { return []byte("unchanged"), nil }
+func (Worse) MarshalText() ([]byte, error)     { return []byte("worse"), nil }
 
 type Comparison struct {
 	Measure string  `json:"measure"`
 	Before  float64 `json:"before"`
 	After   float64 `json:"after"`
 	Verdict Verdict `json:"verdict"`
+}
+
+type comparisonLine struct {
+	Measure string  `json:"measure"`
+	Before  float64 `json:"before"`
+	After   float64 `json:"after"`
+	Verdict string  `json:"verdict"`
+}
+
+func (c *Comparison) UnmarshalJSON(data []byte) error {
+	var line comparisonLine
+	if err := json.Unmarshal(data, &line); err != nil {
+		return err
+	}
+	verdicts := []Verdict{Improved{}, Unchanged{}, Worse{}}
+	at := slices.IndexFunc(verdicts, func(verdict Verdict) bool { return verdict.String() == line.Verdict })
+	if at < 0 {
+		return fmt.Errorf("%w: an effect judged %q", ErrUnknown, line.Verdict)
+	}
+	*c = Comparison{Measure: line.Measure, Before: line.Before, After: line.After, Verdict: verdicts[at]}
+	return nil
 }
 
 func Effect(before, after []MergedTask) []Comparison {
@@ -51,12 +89,12 @@ func Effect(before, after []MergedTask) []Comparison {
 			}
 		}
 		difference, margin := means[1]-means[0], 3*math.Sqrt(errors[0]+errors[1])+rounding
-		verdict := Unchanged
+		var verdict Verdict = Unchanged{}
 		switch {
 		case difference > margin:
-			verdict = Worse
+			verdict = Worse{}
 		case difference < -margin:
-			verdict = Improved
+			verdict = Improved{}
 		}
 		effect = append(effect, Comparison{Measure: measure, Before: math.Round(math.Expm1(means[0])*100) / 100, After: math.Round(math.Expm1(means[1])*100) / 100, Verdict: verdict})
 	}

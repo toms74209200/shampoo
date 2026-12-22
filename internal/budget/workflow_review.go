@@ -33,16 +33,26 @@ type StatLine struct {
 type Stat interface{ stat() }
 
 type MergedTask struct {
-	Task       string
-	Kind       string
-	Questions  int
-	Repairs    int
-	Violations map[string]int
-	Findings   map[string]int
-	Spent      Spent
-	Measures   map[string]float64
-	Record     string
+	Task          string
+	Comparability Comparability
+	Questions     int
+	Repairs       int
+	Violations    map[string]int
+	Findings      map[string]int
+	Spent         Spent
+	Measures      map[string]float64
+	Record        string
 }
+
+//sumtype:decl
+type Comparability interface{ comparability() }
+
+type Comparable struct{}
+
+type Incomparable struct{}
+
+func (Comparable) comparability()   {}
+func (Incomparable) comparability() {}
 
 //sumtype:decl
 type Spent interface{ spent() }
@@ -115,8 +125,9 @@ func ParseStats(data []byte) []Stat {
 		}
 		reviewed := map[bool]Stat{true: WorkflowReviewed{Raised: line.Raised}, false: WorkflowReviewedUnexplained{}}[len(line.Raised) > 0]
 		conclusion := map[bool]Conclusion{true: Failed{Line: line.StatLine}, false: Held{Line: line.StatLine}}[line.Failed]
+		comparability := map[bool]Comparability{true: Incomparable{}, false: Comparable{}}[line.Kind == "workflow"]
 		parsed := map[string]Stat{
-			"":         MergedTask{Task: line.Task, Kind: line.Kind, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Measures: ParseMeasures(raw), Record: string(raw)},
+			"":         MergedTask{Task: line.Task, Comparability: comparability, Questions: line.Questions, Repairs: line.Repairs, Violations: line.Violations, Findings: line.Findings, Spent: spent, Measures: ParseMeasures(raw), Record: string(raw)},
 			"workflow": reviewed,
 			"judged":   ReviewJudged{Of: line.Of, Conclusion: conclusion},
 			"human":    HumanReviewed{Issue: line.Issue},
@@ -193,8 +204,10 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
 			reviews, since, judged = nil, nil, nil
 		case MergedTask:
 			since = append(since, stat)
-			if stat.Kind != "workflow" {
+			switch stat.Comparability.(type) {
+			case Comparable:
 				compared = append(compared, stat)
+			case Incomparable:
 			}
 		case CostJudged:
 			switch verdict := stat.Verdict.(type) {
@@ -234,7 +247,7 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Standing {
 		review.Costly = append(review.Costly, Costly{Task: found.Task.Task, Check: found.Check, Output: found.Output})
 		costlyTasks = append(costlyTasks, found.Task.Task)
 	}
-	for _, raise := range []Raise{{For: ForAsked, Tasks: review.Asked, Limit: limits.MaxQuestions}, {For: ForRepaired, Tasks: review.Repaired, Limit: limits.MaxRepairs}, {For: ForCostly, Tasks: costlyTasks}} {
+	for _, raise := range []Raise{{For: ForAsked{}, Tasks: review.Asked, Limit: limits.MaxQuestions}, {For: ForRepaired{}, Tasks: review.Repaired, Limit: limits.MaxRepairs}, {For: ForCostly{}, Tasks: costlyTasks}} {
 		raise.Count = len(raise.Tasks)
 		if raise.Count > raise.Limit {
 			review.Raised = append(review.Raised, raise)
