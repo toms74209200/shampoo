@@ -120,6 +120,7 @@ func TestDecide(t *testing.T) {
 	source := rand.Text()
 	branch := rand.Text()
 	url := rand.Text()
+	workflow := rand.Text()
 	tests := []struct {
 		name  string
 		state State
@@ -133,7 +134,7 @@ func TestDecide(t *testing.T) {
 		{name: "when Decide with handed then returns handing the task to a human", state: Handed{Branch: branch}, want: Action{Action: "hand-to-human", Branch: branch}},
 		{name: "when Decide with ready then returns opening a pull request", state: Ready{Branch: branch}, want: Action{Action: "open-pr", Branch: branch}},
 		{name: "when Decide with failing then returns fixing the pull request", state: Failing{Branch: branch, Failures: []Failure{{Workflow: "go", URL: url}}}, want: Action{Action: "fix-pr", Branch: branch, Failures: []Failure{{Workflow: "go", URL: url}}}},
-		{name: "when Decide with waiting then returns waiting with what is awaited", state: Waiting{Branch: branch, Workflows: []string{url}}, want: Action{Action: "wait", Branch: branch, Awaited: &Waiting{Branch: branch, Workflows: []string{url}}}},
+		{name: "when Decide with waiting then returns waiting", state: Waiting{Branch: branch, Workflows: []string{workflow}}, want: Action{Action: "wait", Branch: branch}},
 		{name: "when Decide with merged then returns merged", state: Merged{Branch: branch}, want: Action{Action: "merged", Branch: branch}},
 	}
 	for _, tt := range tests {

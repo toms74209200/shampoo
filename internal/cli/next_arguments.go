@@ -34,12 +34,12 @@ func parseNext(args []string) (Command, error) {
 		return nil, fmt.Errorf("%s: unexpected argument %q", nextUsage, flags.Arg(0))
 	}
 	if *wait {
-		return NextWait{Limit: limit}, nil
+		return Next{Asking: next.Repeatedly{Limit: limit}}, nil
 	}
 	switch limit.(type) {
 	case next.Within:
 		return nil, fmt.Errorf("%s: --timeout bounds --wait, and is given without --wait", nextUsage)
 	case next.Unlimited:
 	}
-	return Next{}, nil
+	return Next{Asking: next.Once{}}, nil
 }

@@ -21,9 +21,7 @@ type Guard struct{ Transition rule.Transition }
 
 type GuardHook struct{ Transition rule.Transition }
 
-type Next struct{}
-
-type NextWait struct{ Limit next.WaitLimit }
+type Next struct{ Asking next.Asking }
 
 type Review struct{}
 
@@ -50,7 +48,6 @@ func (Guard) command()        {}
 func (GuardHook) command()    {}
 func (PoliciesHook) command() {}
 func (Next) command()         {}
-func (NextWait) command()     {}
 func (Review) command()       {}
 func (Resolve) command()      {}
 func (Dispute) command()      {}

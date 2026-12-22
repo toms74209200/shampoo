@@ -31,30 +31,30 @@ import (
 	"github.com/toms74209200/shampoo/internal/workflow"
 )
 
-func Next(dir string) (next.Action, error) {
+func settle(dir string) (next.State, error) {
 	repo, err := git.Open(dir)
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	data, err := files.Optional(filepath.Join(repo.Root, ".shampoo", "settings.toml"))
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	options, err := settings.Parse(data)
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	branch, err := repo.Branch()
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	defaultBranch, err := repo.DefaultBranch()
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	verdict, err := guard.Last(repo.Root, rule.Task)
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	_, missing := os.Stat(filepath.Join(repo.Root, options.Tasks))
 	state := next.Observation{Source: options.Tasks, SourceFound: missing == nil, Branch: branch, Default: branch == defaultBranch, Verdict: verdict, MaxOpen: options.MaxOpen, Requirements: options.Requirements, Severities: options.Severities}
@@ -74,39 +74,39 @@ func Next(dir string) (next.Action, error) {
 	statsPath := filepath.Join(repo.CommonDir, "shampoo", "stats.jsonl")
 	stats, err := files.Optional(statsPath)
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	merged := budget.ParseStats(stats)
 	state.Due, state.Costs = budget.Reviewing(merged, options.WorkflowReview), budget.Uncosted(merged, options.WorkflowReview)
 	state.Policies, err = Policies(repo.Root)
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	reviewed, err := files.Optional(filepath.Join(repo.GitDir, "shampoo", "review.json"))
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	state.Record, err = next.ParseRecord(reviewed)
 	if err != nil {
-		return next.Action{}, fmt.Errorf("next: %w", err)
+		return nil, fmt.Errorf("next: %w", err)
 	}
 	ledger, err := files.Optional(filepath.Join(repo.CommonDir, "shampoo", "ledger.jsonl"))
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	lines := budget.ParseLedger(ledger)
 	state.Convergence = budget.Converge(lines, branch, budget.Reviews{Attempts: options.ReviewAttempts, Max: options.MaxReviews}, options.RepairAttempts)
 	state.Tree, err = repo.Snapshot()
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	state.Head, err = repo.Head()
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	state.Base, err = repo.Base()
 	if err != nil {
-		return next.Action{}, err
+		return nil, err
 	}
 	var pr struct {
 		Number      int    `json:"number"`
@@ -123,7 +123,7 @@ func Next(dir string) (next.Action, error) {
 	view, err := gh("pr", "view", branch, "--json", "number,state,baseRefName,commits,files")
 	if err == nil {
 		if err := json.Unmarshal(view, &pr); err != nil {
-			return next.Action{}, fmt.Errorf("next: gh pr view: %w", err)
+			return nil, fmt.Errorf("next: gh pr view: %w", err)
 		}
 		state.PullRequest = &next.PullRequest{State: pr.State}
 		for _, commit := range pr.Commits {
@@ -139,7 +139,7 @@ func Next(dir string) (next.Action, error) {
 		for _, suffix := range []string{".yml", ".yaml"} {
 			found, err := files.Read(filepath.Join(repo.Root, ".github", "workflows"), suffix)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return next.Action{}, err
+				return nil, err
 			}
 			for _, file := range found {
 				sources = append(sources, workflow.Source{Path: ".github/workflows/" + file.Name + suffix, Data: file.Data})
@@ -147,11 +147,11 @@ func Next(dir string) (next.Action, error) {
 		}
 		state.PullRequest.Expected, err = workflow.Expected(sources, pr.BaseRefName, changed)
 		if err != nil {
-			return next.Action{}, err
+			return nil, err
 		}
 		list, err := gh("run", "list", "--branch", branch, "--limit", "200", "--json", "workflowName,headSha,status,conclusion,url,createdAt")
 		if err != nil {
-			return next.Action{}, fmt.Errorf("next: %w", err)
+			return nil, fmt.Errorf("next: %w", err)
 		}
 		var runs []struct {
 			WorkflowName string    `json:"workflowName"`
@@ -162,7 +162,7 @@ func Next(dir string) (next.Action, error) {
 			CreatedAt    time.Time `json:"createdAt"`
 		}
 		if err := json.Unmarshal(list, &runs); err != nil {
-			return next.Action{}, fmt.Errorf("next: gh run list: %w", err)
+			return nil, fmt.Errorf("next: gh run list: %w", err)
 		}
 		for _, run := range runs {
 			state.PullRequest.Runs = append(state.PullRequest.Runs, next.Run{Workflow: run.WorkflowName, Commit: run.HeadSha, Status: run.Status, Conclusion: run.Conclusion, URL: run.URL, Created: run.CreatedAt})
@@ -287,11 +287,7 @@ func Next(dir string) (next.Action, error) {
 		}
 		return nil, fmt.Errorf("next: unknown observation %T", observed)
 	}
-	settled, err := act(next.Parse(state))
-	if err != nil {
-		return next.Action{}, err
-	}
-	return next.Decide(settled), nil
+	return act(next.Parse(state))
 }
 
 func Policies(dir string) ([]policy.Policy, error) {

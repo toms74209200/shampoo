@@ -169,7 +169,6 @@ type Action struct {
 	Action       string            `json:"action"`
 	Source       string            `json:"source,omitempty"`
 	Branch       string            `json:"branch,omitempty"`
-	Awaited      *Waiting          `json:"-"`
 	Failures     []Failure         `json:"failures,omitempty"`
 	Policies     []string          `json:"policies,omitempty"`
 	Requirements map[string]any    `json:"requirements,omitempty"`
@@ -479,7 +478,7 @@ func Decide(s State) Action {
 	case Failing:
 		return Action{Action: "fix-pr", Branch: s.Branch, Failures: s.Failures}
 	case Waiting:
-		return Action{Action: "wait", Branch: s.Branch, Awaited: &s}
+		return Action{Action: "wait", Branch: s.Branch}
 	case Merged:
 		return Action{Action: "merged", Branch: s.Branch}
 	}

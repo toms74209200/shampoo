@@ -22,19 +22,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	switch c := command.(type) {
 	case cli.Next:
-		action, err := orchestrator.Next("")
-		if err != nil {
-			code, message = 2, fmt.Sprintf("shampoo next: %v\n", err)
-			break
-		}
-		encoded, err := json.Marshal(action)
-		if err != nil {
-			code, message = 2, fmt.Sprintf("shampoo next: %v\n", err)
-			break
-		}
-		output = string(encoded) + "\n"
-	case cli.NextWait:
-		action, err := orchestrator.Await("", c.Limit, stderr)
+		action, err := orchestrator.Next("", c.Asking, stderr)
 		if err != nil {
 			code, message = 2, fmt.Sprintf("shampoo next: %v\n", err)
 			break

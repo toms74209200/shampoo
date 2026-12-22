@@ -22,6 +22,16 @@ func ParseWaitScale(value string, set bool) (WaitScale, error) {
 }
 
 //sumtype:decl
+type Asking interface{ asking() }
+
+type Once struct{}
+
+type Repeatedly struct{ Limit WaitLimit }
+
+func (Once) asking()       {}
+func (Repeatedly) asking() {}
+
+//sumtype:decl
 type WaitLimit interface{ waitLimit() }
 
 type Unlimited struct{}
@@ -51,31 +61,32 @@ type Schedule struct {
 	Limit WaitLimit
 }
 
-func (s Schedule) Await(clock Clock, check func() (Action, error)) (Action, error) {
+func (s Schedule) Await(clock Clock, check func() (State, error)) (State, error) {
 	start := clock.Now()
 	for round := 0; ; round++ {
-		action, err := check()
+		state, err := check()
 		if err != nil {
-			return Action{}, err
+			return nil, err
 		}
-		if action.Awaited == nil {
-			return action, nil
+		waiting, isWaiting := state.(Waiting)
+		if !isWaiting {
+			return state, nil
 		}
 		now := clock.Now()
 		nominal := min(30*time.Second<<min(round, 5), 10*time.Minute)
 		interval := float64(nominal) * float64(s.Scale) * (1 + clock.Jitter()) / 2
-		pause := Pause{For: max(0, time.Duration(min(interval, float64(action.Awaited.Until.Sub(now))))), Workflows: action.Awaited.Workflows}
+		pause := Pause{For: max(0, time.Duration(min(interval, float64(waiting.Until.Sub(now))))), Workflows: waiting.Workflows}
 		switch limit := s.Limit.(type) {
 		case Within:
 			left := limit.Timeout - now.Sub(start)
 			if left <= 0 {
-				return action, nil
+				return state, nil
 			}
 			pause.For = min(pause.For, left)
 		case Unlimited:
 		}
 		if err := clock.Sleep(pause); err != nil {
-			return Action{}, err
+			return nil, err
 		}
 	}
 }
