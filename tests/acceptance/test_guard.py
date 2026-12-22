@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, scenarios, then
 
-from conftest import VIOLATION, new_id, record, write_check, write_rule
+from conftest import VIOLATION, new_id, record, write_check, write_rule, write_settings
 
 scenarios("../../features/guard.feature")
 
@@ -144,6 +144,29 @@ def given_rule_stop_at(workspace, rule_id, transitions, check_id, transition, vi
 @given(parsers.parse('a rule guarding {transition:w} with check "{check_id}" and the default budgets'))
 def given_rule_default_budgets(workspace, transition, check_id):
     write_rule(workspace, new_id(), transition, check_id, budget=None)
+
+
+@given(parsers.parse('a rule "{rule_id}" guarding {transition:w} with check "{check_id}" and the human review "{demand}"'))
+def given_rule_human_review(workspace, rule_id, transition, check_id, demand):
+    write_rule(workspace, rule_id, transition, check_id, extra=f'human_review = "{demand}"\n')
+
+
+@given(parsers.parse('a rule "{rule_id}" that only decides whether aoni asks for a human review with check "{check_id}"'))
+def given_human_review_rule(workspace, rule_id, check_id):
+    rules = workspace / ".shampoo" / "rules"
+    rules.mkdir(parents=True, exist_ok=True)
+    (rules / f"{rule_id}.toml").write_text(
+        f'rule = "{rule_id} need no human review."\n'
+        f'check = "{check_id}"\n'
+        'human_review = "never"\n'
+        'judge = { exit = { 0 = "applies", 1 = "not-applies", other = "workflow-failure" } }\n'
+    )
+
+
+@given(parsers.parse('the settings show aoni\'s human review in "{tool}"'))
+def given_human_review_view(workspace, settings_sections, tool):
+    settings_sections["state-machine.human-review"] = {"views": [{"show": "diff", "in": tool}]}
+    write_settings(workspace, settings_sections)
 
 
 @given(parsers.parse('"{path}" is ignored in this clone'))
