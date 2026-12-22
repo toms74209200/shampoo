@@ -123,6 +123,11 @@ def given_lists_failing(gh_state, lists):
     (gh_state / "lists-until-failure").write_text(str(lists))
 
 
+@given(parsers.parse('"gh {command}" fails'))
+def given_gh_failing(gh_state, command):
+    (gh_state / "failing").write_text(command)
+
+
 @given(parsers.parse('the intervals of the wait are scaled by "{scale}"'))
 def given_wait_scale(environment, scale):
     environment["SHAMPOO_WAIT_SCALE"] = scale

@@ -5,7 +5,8 @@ Feature: Follow a pull request to its merge
   changed paths. For each, the latest run on any of the pull request's
   commits counts. A missing or running check means wait, a failed one
   means fix, and when every expected check has passed, shampoo merges the
-  pull request itself.
+  pull request itself. A pull request that cannot be looked up is a workflow
+  failure: only a branch that has none is told to open one.
 
   `shampoo next --wait` asks again while the action is `wait`, so that
   nobody polls: it merges the pull request once the checks pass and prints
@@ -268,3 +269,24 @@ Feature: Follow a pull request to its merge
       | fast  |
       | 0     |
       | -1    |
+
+  @skip
+  Scenario Outline: A pull request that cannot be looked up is a workflow failure
+    Given a workflow "go" on pull requests to paths "**.go"
+    And "shampoo guard task" has passed
+    And the changes are committed
+    And a pull request is open for the branch
+    And the workflow "go" has succeeded on the latest commit
+    And "gh <call>" fails
+    When I run "shampoo <command>"
+    Then the exit code is 2
+    And stdout is empty
+    And stderr contains "HTTP 502"
+    And the pull request is not merged
+
+    Examples:
+      | call    | command     |
+      | pr list | next        |
+      | pr view | next        |
+      | pr list | next --wait |
+      | pr view | next --wait |

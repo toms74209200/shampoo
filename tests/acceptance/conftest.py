@@ -54,7 +54,13 @@ from pathlib import Path
 
 state = Path({state!r})
 args = sys.argv[1:]
-if args[:2] == ["pr", "view"]:
+if (state / "failing").exists() and args[:2] == (state / "failing").read_text().split():
+    print("HTTP 502: Bad Gateway", file=sys.stderr)
+    sys.exit(1)
+if args[:2] == ["pr", "list"]:
+    opened = [json.loads((state / "pr.json").read_text())] if (state / "pr.json").exists() else []
+    print(json.dumps([{{"number": pr["number"], "state": pr["state"], "isCrossRepository": False}} for pr in opened]))
+elif args[:2] == ["pr", "view"]:
     if not (state / "pr.json").exists():
         print("no pull requests found", file=sys.stderr)
         sys.exit(1)
