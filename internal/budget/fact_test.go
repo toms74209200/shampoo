@@ -31,11 +31,12 @@ func TestFactsJSON(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got Facts
-			encoded, err := json.Marshal(tt.facts)
 
-			if err := json.Unmarshal(encoded, &got); err != nil {
+			encoded, err := json.Marshal(tt.facts)
+			if err != nil {
 				t.Fatal(err)
 			}
+			err = json.Unmarshal(encoded, &got)
 
 			if err != nil || !reflect.DeepEqual(got, tt.facts) {
 				t.Errorf("got %#v, %v from %s, want %#v", got, err, encoded, tt.facts)
