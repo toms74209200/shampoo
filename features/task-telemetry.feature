@@ -30,7 +30,6 @@ Feature: Record where the time and the work of a task went
     And the statistics of task "task-a" have a "pr-time" of 40
     And the statistics of task "task-a" have a "ci-time" of 12
 
-  @skip
   @sha:daab1ae73111
   Scenario: An earlier run of a workflow does not count in the time of CI
     Given a workflow "go" on pull requests
@@ -46,7 +45,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have a "ci-time" of 3
 
-  @skip
   @sha:10b031d7aa54
   Scenario: The runs of a commit CI pushed that did not execute do not count in the time of CI
     Given a workflow "go" on pull requests
@@ -60,7 +58,6 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard edit"
     Then the statistics of task "task-a" have a "ci-time" of 3
 
-  @skip
   @sha:f4fd92199561
   Scenario: The runs of a workflow the pull request does not wait for do not count in the time of CI
     Given a workflow "go" on pull requests

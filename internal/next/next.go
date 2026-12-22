@@ -366,6 +366,7 @@ func Parse(o Observation) Observed {
 	}
 	var failures []Failure
 	var running []string
+	var passed []Run
 	for _, workflow := range pr.Expected {
 		var latest *Run
 		for i, run := range pr.Runs {
@@ -378,6 +379,8 @@ func Parse(o Observation) Observed {
 			running = append(running, workflow)
 		case !slices.Contains([]string{"success", "neutral", "skipped"}, latest.Conclusion):
 			failures = append(failures, Failure{Workflow: workflow, URL: latest.URL})
+		default:
+			passed = append(passed, *latest)
 		}
 	}
 	switch {
@@ -389,10 +392,7 @@ func Parse(o Observation) Observed {
 		return Settled{State: Waiting{Branch: o.Branch, Workflows: running, Until: pr.Latest.Add(o.MaxWait)}}
 	}
 	var began, ended budget.Moment = budget.Unknown{}, budget.Unknown{}
-	for _, run := range pr.Runs {
-		if !slices.Contains(pr.Commits[max(0, len(pr.Commits)-1):], run.Commit) {
-			continue
-		}
+	for _, run := range passed {
 		if first, ok := began.(budget.At); !ok || run.Created.Before(first.Time) {
 			began = budget.At{Time: run.Created}
 		}
