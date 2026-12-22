@@ -171,6 +171,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And 1 workflow review is recorded as judged, failed
 
   @skip
+  @sha:fa00073cd189
   Scenario: The effect of a review compares where the time of the tasks went
     Given 11 merged tasks that asked a human and took 60 minutes to merge
     And "shampoo next" has run
@@ -180,6 +181,7 @@ Feature: Review the workflow when tasks ask a human or repair too often
     And the effect on "failed-ci" is "unchanged" from 0 to 0
 
   @skip
+  @sha:8e5f72d142f3
   Scenario: What the statistics do not tell of the tasks is not compared
     Given 11 merged tasks that asked a human and took 60 minutes to merge
     And "shampoo next" has run
