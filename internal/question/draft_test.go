@@ -3,6 +3,7 @@
 package question
 
 import (
+	"crypto/rand"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,13 +11,14 @@ import (
 )
 
 func TestGivenTexts(t *testing.T) {
+	text := rand.Text()
 	names := []string{"title", "background", "decision", "alternatives", "tradeoffs"}
 	tests := []struct {
 		name  string
 		given any
 		want  func(field string) []string
 	}{
-		{name: "when givenTexts with a text then returns no problem", given: " a\n", want: func(string) []string { return nil }},
+		{name: "when givenTexts with a text then returns no problem", given: " " + text + "\n", want: func(string) []string { return nil }},
 		{name: "when givenTexts with null then returns it as missing", given: nil, want: func(field string) []string { return []string{field + " is missing"} }},
 		{name: "when givenTexts with only space then returns it as empty", given: " \n", want: func(field string) []string { return []string{field + " is empty"} }},
 		{name: "when givenTexts with a number then returns it as not a string", given: 1.0, want: func(field string) []string { return []string{field + " is not a string"} }},
@@ -39,14 +41,15 @@ func TestGivenTexts(t *testing.T) {
 }
 
 func TestOneLineTitle(t *testing.T) {
+	first, second := rand.Text(), rand.Text()
 	tests := []struct {
 		name  string
 		title string
 		want  []string
 	}{
-		{name: "when oneLineTitle with one line then returns no problem", title: "a b", want: nil},
-		{name: "when oneLineTitle with a line feed then returns the problem", title: "a\nb", want: []string{"title has more than one line"}},
-		{name: "when oneLineTitle with a carriage return then returns the problem", title: "a\rb", want: []string{"title has more than one line"}},
+		{name: "when oneLineTitle with one line then returns no problem", title: first + " " + second, want: nil},
+		{name: "when oneLineTitle with a line feed then returns the problem", title: first + "\n" + second, want: []string{"title has more than one line"}},
+		{name: "when oneLineTitle with a carriage return then returns the problem", title: first + "\r" + second, want: []string{"title has more than one line"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,17 +89,18 @@ func TestShortTitle(t *testing.T) {
 }
 
 func TestGivenReferences(t *testing.T) {
+	first, second := rand.Text(), rand.Text()
 	tests := []struct {
 		name  string
 		given any
 		want  []string
 	}{
-		{name: "when givenReferences with references then returns no problem", given: []any{"a", " b"}, want: nil},
+		{name: "when givenReferences with references then returns no problem", given: []any{first, " " + second}, want: nil},
 		{name: "when givenReferences with null then returns it as missing", given: nil, want: []string{"references is missing"}},
 		{name: "when givenReferences with an empty list then returns it as empty", given: []any{}, want: []string{"references is empty"}},
-		{name: "when givenReferences with a string then returns it as not a list", given: "a", want: []string{"references is not a list of strings"}},
-		{name: "when givenReferences with a number in the list then returns it as not a list of strings", given: []any{"a", 1.0}, want: []string{"references is not a list of strings"}},
-		{name: "when givenReferences with an entry of only space then returns it as an empty entry", given: []any{"a", " \n"}, want: []string{"references has an empty entry"}},
+		{name: "when givenReferences with a string then returns it as not a list", given: first, want: []string{"references is not a list of strings"}},
+		{name: "when givenReferences with a number in the list then returns it as not a list of strings", given: []any{first, 1.0}, want: []string{"references is not a list of strings"}},
+		{name: "when givenReferences with an entry of only space then returns it as an empty entry", given: []any{first, " \n"}, want: []string{"references has an empty entry"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

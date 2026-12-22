@@ -3,13 +3,16 @@
 package question
 
 import (
+	"crypto/rand"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/quick"
 )
 
 func TestAsk(t *testing.T) {
+	first, second, third := rand.Text(), rand.Text(), rand.Text()
 	tests := []struct {
 		name       string
 		references []string
@@ -19,26 +22,26 @@ func TestAsk(t *testing.T) {
 		{
 			name:       "when Ask with changed files then returns the issue with them",
 			references: nil,
-			changed:    []string{"main.go", "docs/a b.md"},
-			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 2\n  - `main.go`\n  - `docs/a b.md`\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
+			changed:    []string{first, second},
+			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 2\n  - `" + first + "`\n  - `" + second + "`\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
 		},
 		{
 			name:       "when Ask with references then returns the issue with each in its list entry",
-			references: []string{"main.go:3", "#12\nthe first"},
+			references: []string{first, second + "\n" + third},
 			changed:    nil,
-			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n- main.go:3\n- #12\n  the first\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: none yet\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
+			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n- " + first + "\n- " + second + "\n  " + third + "\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: none yet\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
 		},
 		{
 			name:       "when Ask with as many changed files as listed then returns the issue with each",
 			references: nil,
-			changed:    strings.Fields(strings.Repeat("f ", 20)),
-			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 20\n" + strings.Repeat("  - `f`\n", 20) + "\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
+			changed:    slices.Repeat([]string{first}, 20),
+			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 20\n" + strings.Repeat("  - `"+first+"`\n", 20) + "\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
 		},
 		{
 			name:       "when Ask with more changed files than listed then returns the issue with the number of the others",
 			references: nil,
-			changed:    strings.Fields(strings.Repeat("f ", 21)),
-			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 21\n" + strings.Repeat("  - `f`\n", 20) + "  - and 1 more\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
+			changed:    slices.Repeat([]string{first}, 21),
+			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 21\n" + strings.Repeat("  - `"+first+"`\n", 20) + "  - and 1 more\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
 		},
 		{
 			name:       "when Ask with paths as long as listed then returns the issue with each",
@@ -49,7 +52,7 @@ func TestAsk(t *testing.T) {
 		{
 			name:       "when Ask with paths one byte longer than listed then returns the issue with the number of the others",
 			references: nil,
-			changed:    []string{strings.Repeat("p", 7493), strings.Repeat("p", 7494), "f"},
+			changed:    []string{strings.Repeat("p", 7493), strings.Repeat("p", 7494), first},
 			body:       "## Background\n\n%s\n\n## Decision\n\n%s\n\n## Alternatives\n\n%s\n\n## Trade-offs\n\n%s\n\n## References\n\n\n## State of the work when asked\n\n- Branch: `%s`\n- Commit: %s\n- Changed files: 3\n  - `" + strings.Repeat("p", 7493) + "`\n  - and 2 more\n\n---\n\nThe work went on with this decision. To answer, reply here and close this issue; the reply is feedback for later tasks.\n",
 		},
 	}
