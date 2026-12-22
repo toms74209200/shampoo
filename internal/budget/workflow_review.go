@@ -161,41 +161,52 @@ func Reviewing(stats []Stat, limits settings.WorkflowReview) Due {
 		case CostJudged:
 			switch verdict := stat.Verdict.(type) {
 			case Costly:
-				judged = append(judged, verdict)
+				if !slices.Contains(judged, verdict) {
+					judged = append(judged, verdict)
+				}
 			case Affordable:
 			}
 		}
 	}
 	recent := since[max(0, len(since)-limits.Tasks):]
-	review, escalate := Review{}, Escalate{Limits: limits, Merged: len(recent)}
+	var asked, repaired []MergedTask
+	var costly []CostlyTask
 	for _, stat := range recent {
 		if stat.Questions > 0 {
-			review.Asked, escalate.Asked = append(review.Asked, stat.Task), append(escalate.Asked, stat)
+			asked = append(asked, stat)
 		}
 		if stat.Repairs > 0 {
-			review.Repaired, escalate.Repaired = append(review.Repaired, stat.Task), append(escalate.Repaired, stat)
+			repaired = append(repaired, stat)
 		}
 	}
 	for _, verdict := range judged {
-		at := slices.IndexFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task })
-		if at >= 0 && !slices.Contains(review.Costly, verdict) {
-			review.Costly = append(review.Costly, verdict)
-			escalate.Costly = append(escalate.Costly, CostlyTask{Task: recent[at], Check: verdict.Check, Output: verdict.Output})
+		if at := slices.IndexFunc(recent, func(stat MergedTask) bool { return stat.Task == verdict.Task }); at >= 0 {
+			costly = append(costly, CostlyTask{Task: recent[at], Check: verdict.Check, Output: verdict.Output})
 		}
 	}
-	if len(review.Asked) <= limits.MaxQuestions && len(review.Repaired) <= limits.MaxRepairs && len(review.Costly) == 0 {
+	if len(asked) <= limits.MaxQuestions && len(repaired) <= limits.MaxRepairs && len(costly) == 0 {
 		return Steady{}
 	}
-	after := merged
+	failed, after := 0, merged
 	for i, at := range slices.Backward(reviews) {
 		if humans[i] || after-at > limits.Tasks {
 			break
 		}
-		escalate.Failed++
+		failed++
 		after = at
 	}
-	if escalate.Failed > limits.MaxFailedAttempts {
-		return escalate
+	if failed > limits.MaxFailedAttempts {
+		return Escalate{Failed: failed, Limits: limits, Merged: len(recent), Asked: asked, Repaired: repaired, Costly: costly}
+	}
+	var review Review
+	for _, task := range asked {
+		review.Asked = append(review.Asked, task.Task)
+	}
+	for _, task := range repaired {
+		review.Repaired = append(review.Repaired, task.Task)
+	}
+	for _, found := range costly {
+		review.Costly = append(review.Costly, Costly{Task: found.Task.Task, Check: found.Check, Output: found.Output})
 	}
 	return review
 }
