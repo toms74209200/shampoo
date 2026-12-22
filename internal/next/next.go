@@ -21,7 +21,7 @@ type Observation struct {
 	Default      bool
 	MaxOpen      int
 	Due          budget.Due
-	Uncosted     []budget.Costing
+	Costs        budget.Costs
 	Verdict      rule.Outcome
 	Base         string
 	Tree         string
@@ -78,6 +78,7 @@ type DueReview struct {
 }
 
 type Judging struct {
+	Check    string
 	Costings []budget.Costing
 	Opened   question.Open
 }
@@ -407,8 +408,10 @@ func Start(o Observation, opened question.Open) Observed {
 	if len(opened.Questions) > o.MaxOpen {
 		return Settled{State: Blocked{Questions: opened.Questions}}
 	}
-	if len(o.Uncosted) > 0 {
-		return Judging{Costings: o.Uncosted, Opened: opened}
+	switch costs := o.Costs.(type) {
+	case budget.Unjudged:
+		return Judging{Check: costs.Check, Costings: costs.Costings, Opened: opened}
+	case budget.Judged:
 	}
 	switch due := o.Due.(type) {
 	case budget.Review:

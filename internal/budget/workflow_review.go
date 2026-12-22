@@ -168,9 +168,26 @@ type Costing struct {
 	Records []byte
 }
 
-func Uncosted(stats []Stat, limits settings.WorkflowReview) []Costing {
-	if limits.CostCheck == "" {
-		return nil
+//sumtype:decl
+type Costs interface{ costs() }
+
+type Judged struct{}
+
+type Unjudged struct {
+	Check    string
+	Costings []Costing
+}
+
+func (Judged) costs()   {}
+func (Unjudged) costs() {}
+
+func Uncosted(stats []Stat, limits settings.WorkflowReview) Costs {
+	var check string
+	switch judge := limits.CostJudge.(type) {
+	case settings.NoCostCheck:
+		return Judged{}
+	case settings.CostCheck:
+		check = judge.ID
 	}
 	var records []byte
 	var costings []Costing
@@ -188,7 +205,10 @@ func Uncosted(stats []Stat, limits settings.WorkflowReview) []Costing {
 			costings = nil
 		}
 	}
-	return costings[max(0, len(costings)-limits.Tasks):]
+	if len(costings) == 0 {
+		return Judged{}
+	}
+	return Unjudged{Check: check, Costings: costings[max(0, len(costings)-limits.Tasks):]}
 }
 
 func ParseCost(task, check string, code int, output []byte) (StatLine, error) {
