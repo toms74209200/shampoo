@@ -102,6 +102,11 @@ def skills_dir(home):
 
 
 @pytest.fixture
+def directories(binary, skills_dir):
+    return {"INSTALL_DIR": str(binary.parent), "SKILLS_DIR": str(skills_dir)}
+
+
+@pytest.fixture
 def before():
     return {}
 
@@ -151,9 +156,15 @@ def given_binary_running(request, binary):
     request.addfinalizer(process.kill)
 
 
+@given("neither INSTALL_DIR nor SKILLS_DIR is set")
+def given_no_directories(directories):
+    directories.clear()
+
+
 @when("I run the installer")
-def when_running_installer(tmp_path, stubs, home, binary, skills_dir, before, run_result):
+def when_running_installer(tmp_path, stubs, home, directories, before, run_result):
     before.update(installed_files(home))
+    inherited = {name: value for name, value in os.environ.items() if name not in ("INSTALL_DIR", "SKILLS_DIR")}
     result = subprocess.run(
         ["bash", str(REPO_ROOT / "install.sh")],
         cwd=tmp_path,
@@ -162,11 +173,10 @@ def when_running_installer(tmp_path, stubs, home, binary, skills_dir, before, ru
         text=True,
         timeout=60,
         env={
-            **os.environ,
+            **inherited,
             "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(home),
-            "INSTALL_DIR": str(binary.parent),
-            "SKILLS_DIR": str(skills_dir),
+            **directories,
         },
     )
     run_result.update({"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode})
@@ -186,6 +196,17 @@ def then_installed_binary(binary, artifact, tag):
 @then(parsers.parse('the installed skill "{skill}" is of "{tag}"'))
 def then_installed_skill(skills_dir, skill, tag):
     assert (skills_dir / skill / "SKILL.md").read_text() == skill_url(tag, skill)
+
+
+@then(parsers.parse('"~/{path}" is the binary "{artifact}" of "{tag}"'))
+def then_binary_at(home, path, artifact, tag):
+    assert installed_files(home).get(path, (0, b""))[1] == binary_url(tag, artifact).encode(), list(installed_files(home))
+    assert os.access(home / path, os.X_OK), f"{path} is not executable"
+
+
+@then(parsers.parse('"~/{path}" is the skill "{skill}" of "{tag}"'))
+def then_skill_at(home, path, skill, tag):
+    assert installed_files(home).get(path, (0, b""))[1] == skill_url(tag, skill).encode(), list(installed_files(home))
 
 
 @then("the installer left no other file")

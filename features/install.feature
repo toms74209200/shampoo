@@ -21,6 +21,16 @@ Feature: Install shampoo
       | Linux  | aarch64 | shampoo-linux-aarch64 |
       | Darwin | arm64   | shampoo-macos-aarch64 |
 
+  @skip
+  Scenario: The default directories are used when none is set
+    Given the latest release is "v1.2.3"
+    And neither INSTALL_DIR nor SKILLS_DIR is set
+    When I run the installer
+    Then the exit code is 0
+    And "~/.local/bin/shampoo" is the binary "shampoo-linux-x86_64" of "v1.2.3"
+    And "~/.claude/skills/shampoo-init/SKILL.md" is the skill "shampoo-init" of "v1.2.3"
+    And "~/.claude/skills/shampoo-start/SKILL.md" is the skill "shampoo-start" of "v1.2.3"
+
   @sha:7315cd1e9335
   Scenario: Only the skills of shampoo are overwritten
     Given the latest release is "v1.2.3"
