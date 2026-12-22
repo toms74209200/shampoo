@@ -319,18 +319,25 @@ func settle(dir string) (next.State, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = files.Update(ledgerPath, func(data []byte) ([]byte, error) {
-		for _, fact := range next.Facts(budget.ParseLedger(data), branch, settled, time.Now()) {
-			encoded, err := json.Marshal(budget.Line{Task: branch, Transition: budget.Observed, Facts: budget.Facts{fact}})
-			if err != nil {
-				return nil, err
+	now := time.Now()
+	switch next.ParseNews(lines, branch, settled, now).(type) {
+	case next.Nothing:
+	case next.Noted:
+		err := files.Update(ledgerPath, func(data []byte) ([]byte, error) {
+			switch news := next.ParseNews(budget.ParseLedger(data), branch, settled, now).(type) {
+			case next.Nothing:
+			case next.Noted:
+				encoded, err := json.Marshal(budget.Line{Task: branch, Transition: budget.Observed, Facts: news.Facts})
+				if err != nil {
+					return nil, err
+				}
+				return append(append(data, encoded...), '\n'), nil
 			}
-			data = append(append(data, encoded...), '\n')
+			return data, nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		return data, nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	return settled, nil
 }

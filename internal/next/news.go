@@ -7,7 +7,17 @@ import (
 	"github.com/toms74209200/shampoo/internal/budget"
 )
 
-func Facts(lines []budget.Line, task string, state State, now time.Time) budget.Facts {
+//sumtype:decl
+type News interface{ news() }
+
+type Nothing struct{}
+
+type Noted struct{ Facts budget.Facts }
+
+func (Nothing) news() {}
+func (Noted) news()   {}
+
+func ParseNews(lines []budget.Line, task string, state State, now time.Time) News {
 	known := false
 	var told budget.Facts
 	for _, line := range lines {
@@ -39,5 +49,8 @@ func Facts(lines []budget.Line, task string, state State, now time.Time) budget.
 		}
 	case Idle, Blocked, ReviewingWorkflow, Editing, Repairing, Handed, Ready, Waiting:
 	}
-	return facts
+	if len(facts) == 0 {
+		return Nothing{}
+	}
+	return Noted{Facts: facts}
 }

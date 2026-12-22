@@ -155,14 +155,12 @@ Feature: Record where the time and the work of a task went
     When I run "shampoo guard task"
     Then the statistics of task "task-a" have the "workflow-failures" {"builds": 1}
 
-  @skip
   @sha:588da32724c4
   Scenario: An answer that observes nothing makes no ledger
     When I run "shampoo next"
     Then the exit code is 0
     And there is no ledger
 
-  @skip
   @sha:30e860761497
   Scenario: An answer that observes nothing new does not write the ledger again
     Given a policy "functions" for review
